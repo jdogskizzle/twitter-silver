@@ -123,4 +123,6 @@ public struct TimelinePage: Sendable {
     public var items: [FeedItem] = []
     public var hasMore = false
     public var adsRemoved = 0
+
+    public init() {}
 }
