@@ -7,20 +7,21 @@ struct BrowserView: View {
     let title: String
     let url: URL
     var closesAfterLogin = true
+    @ObservedObject private var account = Account.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        SimpleNavigation {
             SitePage(url: url)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Done", role: .close) { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 }
         }
         .interactiveDismissDisabled()
-        .onChange(of: Account.shared.state) { _, state in
+        .onChange(of: account.state) { state in
             if closesAfterLogin, state == .loggedIn { dismiss() }
         }
     }

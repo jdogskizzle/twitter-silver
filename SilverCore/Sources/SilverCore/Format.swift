@@ -15,6 +15,14 @@ public enum Format {
         }
     }
 
+    /// 0:42, 12:05, 1:02:03
+    public static func duration(_ value: TimeInterval) -> String {
+        let seconds = max(0, Int(value.rounded()))
+        let tail = String(format: "%02d", seconds % 60)
+        guard seconds >= 3_600 else { return "\(seconds / 60):\(tail)" }
+        return "\(seconds / 3_600):" + String(format: "%02d", seconds / 60 % 60) + ":\(tail)"
+    }
+
     /// 12s, 5m, 3h, 2d, then a date.
     public static func age(of date: Date, now: Date = .now) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(date)))

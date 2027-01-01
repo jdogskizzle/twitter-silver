@@ -65,7 +65,7 @@ struct FocusedTweetView: View {
             Divider()
             HStack {
                 Spacer()
-                ShareLink(item: tweet.url) { Label("Share Tweet", systemImage: "square.and.arrow.up") }
+                ShareButton(url: tweet.url) { Label("Share Tweet", systemImage: "square.and.arrow.up") }
                 Spacer()
             }
         }
@@ -78,8 +78,12 @@ private struct FlowingCounts: View {
 
     var body: some View {
         let shown = counts.filter { $0.value > 0 }
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) { ForEach(shown, id: \.label, content: label) }
+        if #available(iOS 16, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { ForEach(shown, id: \.label, content: label) }
+                VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.label, content: label) }
+            }
+        } else {
             VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.label, content: label) }
         }
     }
@@ -207,7 +211,7 @@ private struct TweetActions: View {
             count(tweet.retweets + tweet.quotes, "arrow.2.squarepath", "Retweets")
             count(tweet.likes, "heart", "Likes")
             count(tweet.views ?? 0, "chart.bar", "Views")
-            ShareLink(item: tweet.url) { Image(systemName: "square.and.arrow.up") }
+            ShareButton(url: tweet.url) { Image(systemName: "square.and.arrow.up") }
                 .accessibilityLabel("Share Tweet")
         }
         .font(.footnote)

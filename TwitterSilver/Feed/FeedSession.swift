@@ -1,9 +1,10 @@
-import Observation
+import Combine
+import Foundation
 import SilverCore
 
 /// Loads one feed through a borrowed browser page.
-@MainActor @Observable
-final class FeedSession: WebPageOwner {
+@MainActor
+final class FeedSession: ObservableObject, WebPageOwner {
     enum Phase: Equatable {
         case idle, loading, loaded
         case failed(String)
@@ -11,27 +12,28 @@ final class FeedSession: WebPageOwner {
     }
 
     let source: FeedSource
-    private(set) var feed = Feed()
-    private(set) var profile: User?
-    private(set) var phase = Phase.idle
-    private(set) var isLoadingMore = false
+    @Published private(set) var feed = Feed()
+    @Published private(set) var profile: User?
+    @Published private(set) var phase = Phase.idle
+    @Published private(set) var isLoadingMore = false
     /// Set when the site didn't answer a request for more.
-    private(set) var moreFailed = false
+    @Published private(set) var moreFailed = false
 
-    @ObservationIgnored private var page: WebPage?
-    @ObservationIgnored private var replaceNext = true
+    private var page: WebPage?
+    private var replaceNext = true
     /// Increases with each load, so that answers to an earlier one are ignored.
-    @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var answers = 0
-    private let patience: Duration
+    private var generation = 0
+    private var answers = 0
+    private let patience: TimeInterval
 
-    init(_ source: FeedSource, patience: Duration = .seconds(25)) {
+    init(_ source: FeedSource, patience: TimeInterval = 25) {
         self.source = source
         self.patience = patience
     }
 
-    isolated deinit {
-        if let page { WebPagePool.shared.giveBack(page) }
+    deinit {
+        guard let page else { return }
+        Task { @MainActor in WebPagePool.shared.giveBack(page) }
     }
 
     func start() async {
@@ -57,7 +59,7 @@ final class FeedSession: WebPageOwner {
         if isNewPage, page.isWarm {
             await page.navigate(to: source.url)
             // The site may already have this in its own memory and fetch nothing. Then reload.
-            if await !answered(after: before, in: current, within: .seconds(6)) {
+            if await !answered(after: before, in: current, within: 6) {
                 guard current == generation else { return }
                 page.load(source.url)
             }
@@ -99,9 +101,9 @@ final class FeedSession: WebPageOwner {
             WebPagePool.shared.touch(page)
             let seen = answers
             await page.scrollToEnd()
-            if await !answered(after: seen, in: current, within: .seconds(5)) {
+            if await !answered(after: seen, in: current, within: 5) {
                 await page.scrollToEnd()
-                guard await answered(after: seen, in: current, within: .seconds(8)) else { break }
+                guard await answered(after: seen, in: current, within: 8) else { break }
             }
         }
         guard current == generation else { return }
@@ -121,14 +123,14 @@ final class FeedSession: WebPageOwner {
     }
 
     /// Waits until the timeline has been answered, or the load has failed or been replaced.
-    private func answered(after count: Int, in current: Int, within limit: Duration) async -> Bool {
-        let deadline = ContinuousClock.now + limit
+    private func answered(after count: Int, in current: Int, within limit: TimeInterval) async -> Bool {
+        let deadline = Date() + limit
         while answers == count {
-            guard current == generation, page != nil, ContinuousClock.now < deadline else { return false }
+            guard current == generation, page != nil, Date() < deadline else { return false }
             if case .failed = phase { return false }
             if phase == .needsLogin { return false }
             // Not cancelled with the view's task: a load that has started should finish.
-            await Task.detached { try? await Task.sleep(for: .milliseconds(50)) }.value
+            await Task.detached { try? await Task.sleep(nanoseconds: 50_000_000) }.value
         }
         return true
     }

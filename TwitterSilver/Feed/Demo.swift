@@ -12,6 +12,13 @@ enum Demo {
         UserDefaults.standard.string(forKey: "open").flatMap(URL.init(string:)).flatMap(Destination.init)
     }
 
+    /// True the first time only, so that going back from that screen works.
+    @MainActor static func takeStart() -> Bool {
+        defer { didStart = true }
+        return !didStart
+    }
+    @MainActor private static var didStart = false
+
     static func timeline(for source: FeedSource) -> TimelinePage {
         let text = switch source {
         case .home, .search: Fixtures.home

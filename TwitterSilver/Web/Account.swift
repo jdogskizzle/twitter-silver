@@ -1,15 +1,15 @@
-import Observation
+import Combine
 import WebKit
 
 /// Whether someone is logged in, judged by the site's own session cookie.
-@MainActor @Observable
-final class Account: NSObject {
+@MainActor
+final class Account: NSObject, ObservableObject {
     static let shared = Account()
 
     enum State { case checking, loggedOut, loggedIn }
 
-    private(set) var state = State.checking
-    var handle: String? {
+    @Published private(set) var state = State.checking
+    @Published var handle: String? {
         didSet { UserDefaults.standard.set(handle, forKey: "handle") }
     }
 
@@ -25,7 +25,7 @@ final class Account: NSObject {
 
     func check() async {
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        let hasSession = cookies.contains { $0.name == "auth_token" && Site.isSite($0.domain.trimmingPrefix(".").description) }
+        let hasSession = cookies.contains { $0.name == "auth_token" && Site.isSite($0.domain.hasPrefix(".") ? String($0.domain.dropFirst()) : $0.domain) }
         let new: State = hasSession ? .loggedIn : .loggedOut
         if state != new { state = new }
     }

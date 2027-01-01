@@ -8,7 +8,7 @@ struct SearchView: View {
     var body: some View {
         Group {
             if query.isEmpty {
-                ContentUnavailableView("Search Twitter", systemImage: "bird", description: Text("Find Tweets by word, #hashtag or from:someone."))
+                Notice(title: "Search Twitter", message: "Find Tweets by word, #hashtag or from:someone.") { Bird(size: 56) }
             } else {
                 SearchResults(query: query).id(query)
             }
@@ -17,18 +17,18 @@ struct SearchView: View {
         .searchable(text: $text, prompt: "Search Twitter")
         .textInputAutocapitalization(.never)
         .onSubmit(of: .search) { query = text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .onChange(of: text) { if text.isEmpty { query = "" } }
+        .onChange(of: text) { text in if text.isEmpty { query = "" } }
     }
 }
 
 struct SearchResults: View {
     @State private var tab = FeedSource.SearchTab.top
-    @State private var top: FeedSession
-    @State private var latest: FeedSession
+    @StateObject private var top: FeedSession
+    @StateObject private var latest: FeedSession
 
     init(query: String) {
-        _top = State(initialValue: FeedSession(.search(query, .top)))
-        _latest = State(initialValue: FeedSession(.search(query, .latest)))
+        _top = StateObject(wrappedValue: FeedSession(.search(query, .top)))
+        _latest = StateObject(wrappedValue: FeedSession(.search(query, .latest)))
     }
 
     var body: some View {

@@ -141,5 +141,10 @@ private func tweet(_ items: [FeedItem], _ index: Int) throws -> Tweet { try #req
     @Test func counts() {
         #expect([7, 999, 1_000, 1_250, 15_900, 999_999, 3_400_000].map(Format.count)
             == ["7", "999", "1K", "1.2K", "15K", "999K", "3.4M"])
+        #expect([42.5, 725, 3_723].map(Format.duration) == ["0:43", "12:05", "1:02:03"])
+    }
+
+    @Test func handles() {
+        #expect(["wren_1", "", "sixteen_letters_", "naïve", "a b"].map(Destination.isHandle) == [true, false, false, false, false])
     }
 }

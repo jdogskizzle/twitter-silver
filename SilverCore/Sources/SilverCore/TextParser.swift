@@ -1,6 +1,9 @@
 import Foundation
 
 enum TextParser {
+    private static let tokens = Pattern(#"https?://t\.co/\w+|@\w+|[#＃$]\w+"#)
+    private static let trailingSpace = Pattern(#"\s+$"#)
+
     /// Splits tweet text into runs, expanding t.co links.
     ///
     /// Links are matched by their text rather than by the index pairs in the
@@ -25,13 +28,13 @@ enum TextParser {
         }
 
         var position = source.startIndex
-        for match in source.matches(of: /https?:\/\/t\.co\/\w+|@\w+|[#＃$]\w+/) {
-            let token = String(match.output)
+        for range in tokens.ranges(in: source) {
+            let token = String(source[range])
             var run: TextRun?
             if token.hasPrefix("http") {
                 if hidden.contains(token) {
-                    append(text: source[position..<match.range.lowerBound])
-                    position = match.range.upperBound
+                    append(text: source[position..<range.lowerBound])
+                    position = range.upperBound
                     continue
                 }
                 run = links[token].flatMap(link)
@@ -42,9 +45,9 @@ enum TextParser {
                 run = .tag(token)
             }
             guard let run else { continue }
-            append(text: source[position..<match.range.lowerBound])
+            append(text: source[position..<range.lowerBound])
             runs.append(run)
-            position = match.range.upperBound
+            position = range.upperBound
         }
         append(text: source[position...])
         return trimmed(runs)
@@ -78,7 +81,7 @@ enum TextParser {
         var runs = runs
         while case .text(let text)? = runs.last {
             runs.removeLast()
-            let kept = text.replacing(/\s+$/, with: "")
+            let kept = trailingSpace.replacing(in: text, with: "")
             if !kept.isEmpty {
                 runs.append(.text(kept))
                 break

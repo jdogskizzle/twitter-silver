@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "SilverCore",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [.iOS(.v15), .macOS(.v12)],
     products: [
         .library(name: "SilverCore", targets: ["SilverCore"]),
         .library(name: "SilverFixtures", targets: ["SilverFixtures"]),

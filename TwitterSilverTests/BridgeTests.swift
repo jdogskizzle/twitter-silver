@@ -51,7 +51,7 @@ private final class Recorder: WebPageOwner {
     }
 
     private func wait(_ condition: () -> Bool) async throws {
-        for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<200 where !condition() { try await Task.sleep(nanoseconds: 50_000_000) }
         try #require(condition())
     }
 
@@ -92,7 +92,7 @@ private final class Recorder: WebPageOwner {
         let page = try await open(
             "<script>webkit.messageHandlers.silver.postMessage({kind:'response',operation:'HomeTimeline',url:'u',status:200,body:''})</script>",
             at: "https://example.com/")
-        try await Task.sleep(for: .milliseconds(500))
+        try await Task.sleep(nanoseconds: 500_000_000)
         #expect(recorder.responses.isEmpty)
         withExtendedLifetime(page) {}
     }

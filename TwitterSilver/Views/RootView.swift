@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
-    private let account = Account.shared
+    @ObservedObject private var account = Account.shared
 
     var body: some View {
         ZStack {
@@ -37,7 +37,7 @@ struct Bird: View {
     var size: CGFloat
 
     var body: some View {
-        Image(.bird)
+        Image("Bird")
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
@@ -71,21 +71,23 @@ private struct WelcomeView: View {
 }
 
 private struct MainView: View {
+    @ObservedObject private var account = Account.shared
+
     var body: some View {
         TabView {
-            Tab("Home", systemImage: "house") { Navigation { HomeView() } }
+            Navigation { HomeView() }.tabItem { Label("Home", systemImage: "house") }
+            Navigation { SearchView() }.tabItem { Label("Search", systemImage: "magnifyingglass") }
             if let handle {
-                Tab("Profile", systemImage: "person") { Navigation { ProfileView(handle: handle) }.id(handle) }
+                Navigation { ProfileView(handle: handle) }.id(handle).tabItem { Label("Profile", systemImage: "person") }
             }
-            Tab("Search", systemImage: "magnifyingglass", role: .search) { Navigation { SearchView() } }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .minimizesTabBar()
     }
 
     private var handle: String? {
         #if DEBUG
         if Demo.isOn { return Demo.profile?.handle }
         #endif
-        return Account.shared.handle
+        return account.handle
     }
 }

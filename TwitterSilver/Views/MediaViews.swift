@@ -121,7 +121,7 @@ struct MediaGrid: View {
         switch item.kind {
         case .photo: item.altText == nil ? nil : "ALT"
         case .gif: "GIF"
-        case .video: item.duration.map { Duration.seconds($0).formatted(.time(pattern: .minuteSecond)) }
+        case .video: item.duration.map(Format.duration)
         }
     }
 }
@@ -132,7 +132,7 @@ private struct MediaViewer: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        SimpleNavigation {
             TabView(selection: $index) {
                 ForEach(Array(media.enumerated()), id: \.offset) { offset, item in
                     Group {
@@ -153,15 +153,12 @@ private struct MediaViewer: View {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
                 if media[index].kind == .photo {
-                    ToolbarItem(placement: .primaryAction) { ShareLink(item: media[index].largeURL) }
+                    ToolbarItem(placement: .primaryAction) { ShareButton(url: media[index].largeURL) }
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 if media[index].kind == .photo, let text = media[index].altText {
-                    ScrollView { Text(text).font(.footnote).foregroundStyle(.white).padding() }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .frame(maxHeight: 120)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.footnote).foregroundStyle(.white).lineLimit(6).padding()
                 }
             }
         }
@@ -170,7 +167,11 @@ private struct MediaViewer: View {
 }
 
 private extension Media {
-    var largeURL: URL { previewURL.appending(queryItems: [.init(name: "name", value: "large")]) }
+    var largeURL: URL { 
+        var parts = URLComponents(url: previewURL, resolvingAgainstBaseURL: false)
+        parts?.queryItems = [URLQueryItem(name: "name", value: "large")]
+        return parts?.url ?? previewURL
+    }
 }
 
 private struct ZoomableImage: View {
@@ -186,16 +187,16 @@ private struct ZoomableImage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scaleEffect(max(1, scale * pinch))
             .offset(x: offset.width + drag.width, y: offset.height + drag.height)
-            .gesture(MagnifyGesture()
-                .updating($pinch) { value, state, _ in state = value.magnification }
-                .onEnded { value in set(scale * value.magnification) })
+            .gesture(MagnificationGesture()
+                .updating($pinch) { value, state, _ in state = value }
+                .onEnded { value in set(scale * value) })
             // Swiping between pictures has to keep working until this one is zoomed.
             .gesture(DragGesture()
                 .updating($drag) { value, state, _ in state = value.translation }
                 .onEnded { value in
                     offset.width += value.translation.width
                     offset.height += value.translation.height
-                }, isEnabled: scale > 1)
+                }, including: scale > 1 ? .all : .subviews)
             .onTapGesture(count: 2) { withAnimation { set(scale > 1 ? 1 : 2.5) } }
             .accessibilityLabel(label ?? "Image")
     }
@@ -232,7 +233,7 @@ private struct Player: View {
                 }
                 if isCurrent { player.play() }
             }
-            .onChange(of: isCurrent) { isCurrent ? player.play() : player.pause() }
+            .onChange(of: isCurrent) { isCurrent in isCurrent ? player.play() : player.pause() }
             .onDisappear { player.pause() }
     }
 }

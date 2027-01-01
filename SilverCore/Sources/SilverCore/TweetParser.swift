@@ -131,12 +131,15 @@ enum TweetParser {
 
     /// Only for the site's own notices, never for what people wrote.
     private static func birdLanguage(_ notice: String) -> String {
-        notice
-            .replacing(/\s*Learn more$/, with: "")
-            .replacing(/\bPost\b/, with: "Tweet").replacing(/\bPosts\b/, with: "Tweets")
-            .replacing(/\bpost\b/, with: "Tweet").replacing(/\bposts\b/, with: "Tweets")
-            .replacing(/\bon X\b/, with: "on Twitter")
+        noticeWords.reduce(notice) { $1.0.replacing(in: $0, with: $1.1) }
     }
+
+    private static let noticeWords: [(Pattern, String)] = [
+        (Pattern(#"\s*Learn more$"#), ""),
+        (Pattern(#"\b[Pp]ost\b"#), "Tweet"),
+        (Pattern(#"\b[Pp]osts\b"#), "Tweets"),
+        (Pattern(#"\bon X\b"#), "on Twitter"),
+    ]
 
     private static func media(_ node: JSON) -> Media? {
         guard let preview = node["media_url_https"].url else { return nil }

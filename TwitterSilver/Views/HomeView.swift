@@ -3,8 +3,8 @@ import SwiftUI
 
 struct HomeView: View {
     @State private var tab = FeedSource.HomeTab.forYou
-    @State private var forYou = FeedSession(.home(.forYou))
-    @State private var following = FeedSession(.home(.following))
+    @StateObject private var forYou = FeedSession(.home(.forYou))
+    @StateObject private var following = FeedSession(.home(.following))
     @State private var showsSettings = false
 
     var body: some View {
@@ -36,7 +36,7 @@ private struct SettingsView: View {
     @State private var confirmsLogOut = false
 
     var body: some View {
-        NavigationStack {
+        SimpleNavigation {
             Form {
                 Section {
                     Button("Open Twitter in browser view") { showsSite = true }
@@ -57,7 +57,7 @@ private struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done", role: .close) { dismiss() } }
+            .toolbar { Button("Done") { dismiss() } }
             .sheet(isPresented: $showsSite) {
                 BrowserView(title: "Twitter", url: FeedSource.home(.forYou).url)
             }

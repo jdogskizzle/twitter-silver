@@ -4,17 +4,19 @@ import SwiftUI
 struct ProfileView: View {
     let handle: String
     @State private var tab = FeedSource.ProfileTab.tweets
-    @State private var sessions: [FeedSource.ProfileTab: FeedSession]
+    @StateObject private var tweets: FeedSession
+    @StateObject private var replies: FeedSession
+    @StateObject private var media: FeedSession
 
     init(handle: String) {
         self.handle = handle
-        _sessions = State(initialValue: Dictionary(uniqueKeysWithValues: FeedSource.ProfileTab.allCases.map {
-            ($0, FeedSession(.profile(handle: handle, $0)))
-        }))
+        _tweets = StateObject(wrappedValue: FeedSession(.profile(handle: handle, .tweets)))
+        _replies = StateObject(wrappedValue: FeedSession(.profile(handle: handle, .replies)))
+        _media = StateObject(wrappedValue: FeedSession(.profile(handle: handle, .media)))
     }
 
     var body: some View {
-        FeedView(session: sessions[tab]!) {
+        FeedView(session: session) {
             if let user { ProfileHeader(user: user) }
             Picker("Show", selection: $tab) {
                 Text("Tweets").tag(FeedSource.ProfileTab.tweets)
@@ -29,13 +31,21 @@ struct ProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: URL(string: "https://twitter.com/\(handle)")!)
+                ShareButton(url: URL(string: "https://twitter.com/\(handle)")!)
             }
         }
     }
 
     /// Whichever tab loaded first supplies the header for all three.
-    private var user: User? { sessions[tab]?.profile ?? sessions.values.lazy.compactMap(\.profile).first }
+    private var user: User? { session.profile ?? tweets.profile ?? replies.profile ?? media.profile }
+
+    private var session: FeedSession {
+        switch tab {
+        case .tweets: tweets
+        case .replies: replies
+        case .media: media
+        }
+    }
 }
 
 private struct ProfileHeader: View {

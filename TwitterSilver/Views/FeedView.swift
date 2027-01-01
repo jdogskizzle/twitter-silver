@@ -2,7 +2,7 @@ import SilverCore
 import SwiftUI
 
 struct FeedView<Header: View>: View {
-    let session: FeedSession
+    @ObservedObject var session: FeedSession
     /// The tweet a thread was opened for, shown larger than the rest.
     var focus: String?
     @ViewBuilder var header: Header
@@ -12,6 +12,12 @@ struct FeedView<Header: View>: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 header
+                if #unavailable(iOS 16) {
+                    // Pulling to refresh only works on lists there.
+                    Button("Refresh", systemImage: "arrow.clockwise") { Task { await session.load() } }
+                        .font(.footnote)
+                        .padding(.bottom, 8)
+                }
                 switch session.phase {
                 case .idle, .loading:
                     ProgressView().controlSize(.large).padding(.top, 80)
@@ -38,10 +44,11 @@ struct FeedView<Header: View>: View {
 
     @ViewBuilder private var rows: some View {
         if session.feed.items.isEmpty {
-            ContentUnavailableView(
-                session.profile?.isProtected == true ? "These Tweets are protected" : "No Tweets here yet",
-                systemImage: session.profile?.isProtected == true ? "lock" : "bird")
-                .padding(.top, 40)
+            if session.profile?.isProtected == true {
+                Notice(title: "These Tweets are protected") { Image(systemName: "lock") }
+            } else {
+                Notice(title: "No Tweets here yet") { Bird(size: 56) }
+            }
         }
         ForEach(session.feed.items) { item in
             FeedItemView(item: item, focus: focus)
@@ -64,18 +71,13 @@ struct FeedView<Header: View>: View {
     }
 
     private func problem(_ title: String, _ message: String) -> some View {
-        ContentUnavailableView {
-            Label(title, systemImage: "exclamationmark.bubble")
-        } description: {
-            Text(message)
+        Notice(title: title, message: message) {
+            Image(systemName: "exclamationmark.bubble")
         } actions: {
-            Button("Try again") { Task { await retry() } }.buttonStyle(.borderedProminent)
+            Button("Try again") { Task { await session.load() } }.buttonStyle(.borderedProminent)
             Button("Open browser view") { showsBrowser = true }
         }
-        .padding(.top, 40)
     }
-
-    private func retry() async { await session.load() }
 }
 
 private struct FeedItemView: View {

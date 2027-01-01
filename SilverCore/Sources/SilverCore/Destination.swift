@@ -35,7 +35,7 @@ public enum Destination: Hashable, Sendable {
     }
 
     public static func isHandle(_ text: String) -> Bool {
-        text.wholeMatch(of: /[A-Za-z0-9_]{1,15}/) != nil
+        (1...15).contains(text.count) && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
     }
 }
 

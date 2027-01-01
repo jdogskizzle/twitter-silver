@@ -43,7 +43,7 @@ source = {
             "localizedDescription": notes,
             "downloadURL": download,
             "size": size,
-            "minOSVersion": "27.0",
+            "minOSVersion": "15.0",
         }],
         "appPermissions": {"entitlements": [], "privacy": {}},
         # The older format, which some installers still read.

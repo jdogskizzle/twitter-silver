@@ -38,7 +38,8 @@ final class WebPage: NSObject {
 
     /// Follows a link the way the site does, without reloading it.
     func navigate(to url: URL) async {
-        let path = url.path(percentEncoded: true) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+        let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let path = (parts?.percentEncodedPath ?? "/") + (parts?.percentEncodedQuery.map { "?" + $0 } ?? "")
         _ = try? await webView.callAsyncJavaScript(
             """
             window.scrollTo(0, 0);
@@ -77,7 +78,7 @@ final class WebPage: NSObject {
     }
 
     private func addressChanged() {
-        guard let path = webView.url?.path() else { return }
+        guard let path = webView.url?.path else { return }
         if path == "/login" || path.hasPrefix("/i/flow/login") || path.hasPrefix("/account/access") {
             owner?.pageNeedsLogin(self)
         }
