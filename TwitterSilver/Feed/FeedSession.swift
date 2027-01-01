@@ -4,7 +4,7 @@ import SilverCore
 
 /// Loads one feed through a borrowed browser page.
 @MainActor
-final class FeedSession: ObservableObject, WebPageOwner {
+final class FeedSession: ObservableObject, HiddenPageOwner {
     enum Phase: Equatable {
         case idle, loading, loaded
         case failed(String)
@@ -19,7 +19,7 @@ final class FeedSession: ObservableObject, WebPageOwner {
     /// Set when the site didn't answer a request for more.
     @Published private(set) var moreFailed = false
 
-    private var page: WebPage?
+    private var page: HiddenPage?
     private var replaceNext = true
     /// Increases with each load, so that answers to an earlier one are ignored.
     private var generation = 0
@@ -33,7 +33,7 @@ final class FeedSession: ObservableObject, WebPageOwner {
 
     deinit {
         guard let page else { return }
-        Task { @MainActor in WebPagePool.shared.giveBack(page) }
+        Task { @MainActor in HiddenPagePool.shared.giveBack(page) }
     }
 
     func start() async {
@@ -98,7 +98,7 @@ final class FeedSession: ObservableObject, WebPageOwner {
         let count = feed.items.count
         for _ in 0..<12 {
             guard current == generation, feed.items.count == count, feed.hasMore, let page else { break }
-            WebPagePool.shared.touch(page)
+            HiddenPagePool.shared.touch(page)
             let seen = answers
             await page.scrollToEnd()
             if await !answered(after: seen, in: current, within: 5) {
@@ -111,11 +111,11 @@ final class FeedSession: ObservableObject, WebPageOwner {
         moreFailed = feed.hasMore && feed.items.count == count
     }
 
-    private func readyPage() async -> WebPage? {
+    private func readyPage() async -> HiddenPage? {
         if let page { return page }
-        let borrowed = await WebPagePool.shared.borrow(for: self)
+        let borrowed = await HiddenPagePool.shared.borrow(for: self)
         if let page {
-            WebPagePool.shared.giveBack(borrowed)
+            HiddenPagePool.shared.giveBack(borrowed)
             return page
         }
         page = borrowed
@@ -135,9 +135,9 @@ final class FeedSession: ObservableObject, WebPageOwner {
         return true
     }
 
-    // MARK: WebPageOwner
+    // MARK: HiddenPageOwner
 
-    func page(_ page: WebPage, received response: CapturedResponse) {
+    func page(_ page: HiddenPage, received response: CapturedResponse) {
         let isProfile = source.acceptsProfile(response)
         guard page === self.page, isProfile || source.accepts(response),
               source.matches(response, userID: profile?.id) else { return }
@@ -183,20 +183,20 @@ final class FeedSession: ObservableObject, WebPageOwner {
         case timeline(TimelinePage)
     }
 
-    func page(_ page: WebPage, failedWith message: String) {
+    func page(_ page: HiddenPage, failedWith message: String) {
         guard page === self.page else { return }
         fail(message)
     }
 
-    func pageNeedsLogin(_ page: WebPage) {
+    func pageNeedsLogin(_ page: HiddenPage) {
         guard page === self.page else { return }
         phase = .needsLogin
     }
 
-    func pageWasTaken(_ page: WebPage) {
+    func pageWasTaken(_ page: HiddenPage) {
         guard page === self.page else { return }
         self.page = nil
-        WebPagePool.shared.giveBack(page)
+        HiddenPagePool.shared.giveBack(page)
         if phase == .loading { fail("The page was closed to free up memory.") }
     }
 

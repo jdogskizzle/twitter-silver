@@ -31,7 +31,7 @@ final class Account: NSObject, ObservableObject {
     }
 
     func logOut() async {
-        WebPagePool.shared.removeAll()
+        HiddenPagePool.shared.removeAll()
         let store = WKWebsiteDataStore.default()
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         handle = nil

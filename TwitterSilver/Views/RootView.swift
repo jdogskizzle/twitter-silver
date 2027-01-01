@@ -29,7 +29,7 @@ struct RootView: View {
 
 /// Keeps the browser pages in the window, covered by the app itself.
 private struct PageContainer: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView { WebPagePool.shared.container }
+    func makeUIView(context: Context) -> UIView { HiddenPagePool.shared.container }
     func updateUIView(_ view: UIView, context: Context) {}
 }
 

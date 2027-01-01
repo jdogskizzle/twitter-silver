@@ -4,19 +4,19 @@ import WebKit
 /// Lends out browser pages. Each is a whole copy of the site in memory, so there are only a few,
 /// and a page that a closed screen gives back is reused rather than loaded again.
 @MainActor
-final class WebPagePool {
-    static let shared = WebPagePool()
+final class HiddenPagePool {
+    static let shared = HiddenPagePool()
 
     /// Pages only run at full speed inside a window, so they sit in this view behind the app.
     let container = UIView()
     private let limit = 4
-    private var lent: [WebPage] = []
-    private var spare: [WebPage] = []
+    private var lent: [HiddenPage] = []
+    private var spare: [HiddenPage] = []
     private var blocker: WKContentRuleList?
 
-    func borrow(for owner: any WebPageOwner) async -> WebPage {
+    func borrow(for owner: any HiddenPageOwner) async -> HiddenPage {
         await prepareBlocker()
-        let page: WebPage
+        let page: HiddenPage
         if let reused = spare.popLast() {
             page = reused
         } else if lent.count >= limit {
@@ -31,12 +31,12 @@ final class WebPagePool {
     }
 
     /// Marks a page as recently used, so that it's the last to be taken.
-    func touch(_ page: WebPage) {
+    func touch(_ page: HiddenPage) {
         guard let index = lent.firstIndex(where: { $0 === page }) else { return }
         lent.append(lent.remove(at: index))
     }
 
-    func giveBack(_ page: WebPage) {
+    func giveBack(_ page: HiddenPage) {
         guard let index = lent.firstIndex(where: { $0 === page }) else { return }
         lent.remove(at: index)
         page.owner = nil
@@ -50,7 +50,7 @@ final class WebPagePool {
         spare = []
     }
 
-    private func makePage() -> WebPage {
+    private func makePage() -> HiddenPage {
         let relay = MessageRelay()
         let configuration = Site.configuration()
         let content = configuration.userContentController
@@ -58,7 +58,7 @@ final class WebPagePool {
         content.addUserScript(WKUserScript(
             source: Site.script("Bridge"), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let blocker { content.add(blocker) }
-        let page = WebPage(configuration: configuration, messages: relay)
+        let page = HiddenPage(configuration: configuration, messages: relay)
         page.webView.frame = container.bounds
         page.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(page.webView)

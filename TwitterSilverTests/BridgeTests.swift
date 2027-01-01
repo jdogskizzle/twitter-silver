@@ -5,12 +5,12 @@ import WebKit
 @testable import TwitterSilver
 
 @MainActor
-private final class Recorder: WebPageOwner {
+private final class Recorder: HiddenPageOwner {
     var responses: [CapturedResponse] = []
-    func page(_ page: WebPage, received response: CapturedResponse) { responses.append(response) }
-    func page(_ page: WebPage, failedWith message: String) { Issue.record("\(message)") }
-    func pageNeedsLogin(_ page: WebPage) {}
-    func pageWasTaken(_ page: WebPage) {}
+    func page(_ page: HiddenPage, received response: CapturedResponse) { responses.append(response) }
+    func page(_ page: HiddenPage, failedWith message: String) { Issue.record("\(message)") }
+    func pageNeedsLogin(_ page: HiddenPage) {}
+    func pageWasTaken(_ page: HiddenPage) {}
 }
 
 /// Runs the injected script against a stand-in for the site. Nothing here touches the network.
@@ -18,7 +18,7 @@ private final class Recorder: WebPageOwner {
 @Suite(.serialized) struct BridgeTests {
     private let recorder = Recorder()
 
-    private func open(_ html: String, at address: String = "https://x.com/home") async throws -> WebPage {
+    private func open(_ html: String, at address: String = "https://x.com/home") async throws -> HiddenPage {
         let relay = MessageRelay()
         let configuration = Site.configuration()
         configuration.websiteDataStore = .nonPersistent()
@@ -37,10 +37,10 @@ private final class Recorder: WebPageOwner {
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         content.addUserScript(WKUserScript(
             source: Site.script("Bridge"), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let page = WebPage(configuration: configuration, messages: relay)
+        let page = HiddenPage(configuration: configuration, messages: relay)
         page.owner = recorder
         page.webView.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        WebPagePool.shared.container.addSubview(page.webView)
+        HiddenPagePool.shared.container.addSubview(page.webView)
         page.webView.loadHTMLString(html, baseURL: URL(string: address)!)
         try await wait { !page.webView.isLoading }
         return page

@@ -2,19 +2,19 @@ import SilverCore
 import WebKit
 
 @MainActor
-protocol WebPageOwner: AnyObject {
-    func page(_ page: WebPage, received response: CapturedResponse)
-    func page(_ page: WebPage, failedWith message: String)
-    func pageNeedsLogin(_ page: WebPage)
+protocol HiddenPageOwner: AnyObject {
+    func page(_ page: HiddenPage, received response: CapturedResponse)
+    func page(_ page: HiddenPage, failedWith message: String)
+    func pageNeedsLogin(_ page: HiddenPage)
     /// The page is gone: another screen needed it, or iOS ended its process.
-    func pageWasTaken(_ page: WebPage)
+    func pageWasTaken(_ page: HiddenPage)
 }
 
 /// One off-screen browser page. The site runs in it as normal, and what it fetches is passed on.
 @MainActor
-final class WebPage: NSObject {
+final class HiddenPage: NSObject {
     let webView: WKWebView
-    weak var owner: (any WebPageOwner)?
+    weak var owner: (any HiddenPageOwner)?
     /// Whether the site is up, so that moving elsewhere needs no full page load.
     private(set) var isWarm = false
     private var addressObservation: NSKeyValueObservation?
@@ -105,7 +105,7 @@ final class WebPage: NSObject {
     }
 }
 
-extension WebPage: WKNavigationDelegate {
+extension HiddenPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         // The hidden page has no business anywhere but the site itself.
         guard action.targetFrame?.isMainFrame == true else { return .allow }
@@ -136,7 +136,7 @@ extension WebPage: WKNavigationDelegate {
 /// `WKUserContentController` keeps its handlers alive, so it gets this instead of the page.
 @MainActor
 final class MessageRelay: NSObject, WKScriptMessageHandler {
-    weak var page: WebPage?
+    weak var page: HiddenPage?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         page?.receive(message)
