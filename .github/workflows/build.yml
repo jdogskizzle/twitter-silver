@@ -1,0 +1,96 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path SilverCore
+
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -project TwitterSilver.xcodeproj -scheme TwitterSilver \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -derivedDataPath build | grep -E 'error|warning: |failed|passed|✘|✔|\*\*' 
+      - name: Take screenshots
+        run: |
+          mkdir shots
+          xcrun simctl boot 'iPhone 18 Pro' 2>/dev/null || true
+          xcrun simctl bootstatus 'iPhone 18 Pro'
+          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/TwitterSilver.app
+          shot() {
+            xcrun simctl launch --terminate-running-process booted com.jdogskizzle.twittersilver "${@:2}"
+            sleep 6
+            xcrun simctl io booted screenshot "shots/$1.png"
+          }
+          shot welcome
+          shot home -demo
+          shot tweet -demo -open https://twitter.com/wren_example/status/2005000000000000001
+          shot profile -demo -open https://twitter.com/wren_example
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA
+        run: |
+          set -o pipefail
+          xcodebuild build -project TwitterSilver.xcodeproj -scheme TwitterSilver -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO | grep -E 'error|warning: |\*\*'
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/TwitterSilver.app Payload/
+          zip -qry TwitterSilver.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: TwitterSilver.ipa
+
+  # Publishes the build and the source that sideloading apps check for updates.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [core, test, ipa]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export NOTES="$(git log -1 --format=%B)"
+          python3 scripts/make_source.py "$VERSION" "$GITHUB_RUN_NUMBER" TwitterSilver.ipa source.json
+          gh release create "v$VERSION" TwitterSilver.ipa source.json \
+            --target "$GITHUB_SHA" --title "$VERSION" --notes "$NOTES" --latest

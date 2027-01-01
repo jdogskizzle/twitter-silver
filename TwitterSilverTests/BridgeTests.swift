@@ -1,0 +1,115 @@
+import SilverCore
+import SilverFixtures
+import Testing
+import WebKit
+@testable import TwitterSilver
+
+@MainActor
+private final class Recorder: WebPageOwner {
+    var responses: [CapturedResponse] = []
+    func page(_ page: WebPage, received response: CapturedResponse) { responses.append(response) }
+    func page(_ page: WebPage, failedWith message: String) { Issue.record("\(message)") }
+    func pageNeedsLogin(_ page: WebPage) {}
+    func pageWasTaken(_ page: WebPage) {}
+}
+
+/// Runs the injected script against a stand-in for the site. Nothing here touches the network.
+@MainActor
+@Suite(.serialized) struct BridgeTests {
+    private let recorder = Recorder()
+
+    private func open(_ html: String, at address: String = "https://x.com/home") async throws -> WebPage {
+        let relay = MessageRelay()
+        let configuration = Site.configuration()
+        configuration.websiteDataStore = .nonPersistent()
+        let content = configuration.userContentController
+        content.add(relay, name: "silver")
+        // Stands in for the network, so it has to be there before the bridge wraps it.
+        content.addUserScript(WKUserScript(
+            source: """
+            window.fetch = async () => new Response(\(quoted(Fixtures.home)), { status: 200 });
+            XMLHttpRequest.prototype.open = function () {};
+            XMLHttpRequest.prototype.send = function () {
+              Object.defineProperty(this, "responseText", { value: "xhr body" });
+              Object.defineProperty(this, "status", { value: 429 });
+              this.dispatchEvent(new Event("load"));
+            };
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        content.addUserScript(WKUserScript(
+            source: Site.script("Bridge"), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let page = WebPage(configuration: configuration, messages: relay)
+        page.owner = recorder
+        page.webView.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        WebPagePool.shared.container.addSubview(page.webView)
+        page.webView.loadHTMLString(html, baseURL: URL(string: address)!)
+        try await wait { !page.webView.isLoading }
+        return page
+    }
+
+    private func quoted(_ text: String) -> String {
+        String(decoding: try! JSONEncoder().encode(text), as: UTF8.self)
+    }
+
+    private func wait(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(condition())
+    }
+
+    @Test func copiesFetchWithoutDisturbingTheSite() async throws {
+        let page = try await open("""
+            <script>
+            fetch("/i/api/graphql/abc/HomeTimeline", { method: "POST", body: '{"variables":{"count":20}}' })
+              .then((r) => r.json()).then((j) => { document.title = Object.keys(j.data)[0]; });
+            fetch("/i/api/graphql/abc/SomethingElse");
+            </script>
+            """)
+        try await wait { !recorder.responses.isEmpty && page.webView.title == "home" }
+        #expect(recorder.responses.count == 1)
+        let response = try #require(recorder.responses.first)
+        #expect(response.operation == "HomeTimeline")
+        #expect(response.requestBody == #"{"variables":{"count":20}}"#)
+        #expect(try ResponseParser.timeline(response.body).items.count == 7)
+        #expect(page.isWarm)
+    }
+
+    @Test func copiesXHR() async throws {
+        let page = try await open("""
+            <script>
+            const request = new XMLHttpRequest();
+            request.open("GET", "https://x.com/i/api/graphql/abc/TweetDetail?variables=%7B%22focalTweetId%22%3A%2242%22%7D");
+            request.send();
+            </script>
+            """)
+        try await wait { !recorder.responses.isEmpty }
+        let response = try #require(recorder.responses.first)
+        #expect(response.status == 429)
+        #expect(response.body == "xhr body")
+        #expect(FeedSource.thread(id: "42").accepts(response))
+        withExtendedLifetime(page) {}
+    }
+
+    @Test func ignoresOtherSites() async throws {
+        let page = try await open(
+            "<script>webkit.messageHandlers.silver.postMessage({kind:'response',operation:'HomeTimeline',url:'u',status:200,body:''})</script>",
+            at: "https://example.com/")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(recorder.responses.isEmpty)
+        withExtendedLifetime(page) {}
+    }
+
+    @Test func selectsTabsNavigatesAndScrolls() async throws {
+        let page = try await open("""
+            <meta name="viewport" content="width=device-width">
+            <div role="tablist"><a role="tab" aria-selected="true">A</a>
+            <a role="tab" aria-selected="false" onclick="window.tab = 'following'">B</a></div>
+            <div style="height: 5000px"></div>
+            <script>addEventListener("popstate", () => { window.went = location.pathname + location.search; });</script>
+            """)
+        await page.selectTab(1)
+        #expect(try await page.webView.evaluateJavaScript("window.tab") as? String == "following")
+        await page.scrollToEnd()
+        #expect(try await page.webView.evaluateJavaScript("scrollY > 3000") as? Bool == true)
+        await page.navigate(to: FeedSource.search("a b", .latest).url)
+        #expect(try await page.webView.evaluateJavaScript("window.went") as? String == "/search?q=a%20b&src=typed_query&f=live")
+    }
+}

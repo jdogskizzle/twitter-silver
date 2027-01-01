@@ -1,0 +1,28 @@
+#if DEBUG
+import Foundation
+import SilverCore
+import SilverFixtures
+
+/// Invented tweets, for working on the interface without an account. Launch with `-demo`.
+enum Demo {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
+
+    /// A screen to start on, given as `-open https://twitter.com/…`.
+    static var start: Destination? {
+        UserDefaults.standard.string(forKey: "open").flatMap(URL.init(string:)).flatMap(Destination.init)
+    }
+
+    static func timeline(for source: FeedSource) -> TimelinePage {
+        let text = switch source {
+        case .home, .search: Fixtures.home
+        case .thread: Fixtures.thread
+        case .profile: Fixtures.userTweets
+        }
+        var page = (try? ResponseParser.timeline(text)) ?? TimelinePage()
+        page.hasMore = false
+        return page
+    }
+
+    static var profile: User? { try? ResponseParser.profile(Fixtures.profile) }
+}
+#endif
