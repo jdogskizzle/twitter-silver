@@ -13,6 +13,7 @@ private final class Recorder: HiddenPageOwner {
     func pageWasTaken(_ page: HiddenPage) {}
 }
 
+extension AppTests {
 /// Runs the injected script against a stand-in for the site. Nothing here touches the network.
 @MainActor
 @Suite(.serialized) struct BridgeTests {
@@ -153,4 +154,5 @@ private final class Recorder: HiddenPageOwner {
         #expect(try await page.act(["kind": "tweet", "files": [file]]) == "done")
         try await wait { page.webView.title == "a.jpg4" }
     }
+}
 }

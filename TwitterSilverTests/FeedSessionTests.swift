@@ -4,6 +4,7 @@ import SilverFixtures
 import Testing
 @testable import TwitterSilver
 
+extension AppTests {
 /// Loads feeds from a stand-in for the site, which answers each visit as the test says.
 @MainActor
 @Suite(.serialized) struct FeedSessionTests {
@@ -70,4 +71,5 @@ import Testing
         #expect(visits == 2)
         #expect(session.phase == .loaded && session.feed.items.count == 7 && session.refreshProblem != nil)
     }
+}
 }

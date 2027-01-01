@@ -4,6 +4,7 @@ import SilverFixtures
 import Testing
 @testable import TwitterSilver
 
+extension AppTests {
 @MainActor
 @Suite(.serialized) struct FeatureTests {
     private func defaults() -> UserDefaults {
@@ -90,4 +91,5 @@ import Testing
         seen.forget()
         #expect(seen.row(id) == nil)
     }
+}
 }
