@@ -164,6 +164,11 @@ public struct FeedItem: Identifiable, Hashable, Sendable {
     public var entries: [Entry]
     public var isPinned = false
 
+    public init(entries: [Entry], isPinned: Bool = false) {
+        self.entries = entries
+        self.isPinned = isPinned
+    }
+
     public var id: String { entries.map(\.id).joined(separator: "+") }
 }
 
