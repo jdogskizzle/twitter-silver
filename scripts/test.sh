@@ -5,7 +5,17 @@ set -euo pipefail
 device=$1 ios=$2 app=com.jdogskizzle.twittersilver
 
 id=$(xcrun simctl create silver "$device" "iOS$ios")
-trap 'xcrun simctl delete "$id"' EXIT
+
+finish() {
+  if [ $? -ne 0 ]; then
+    for report in $(ls -t ~/Library/Logs/DiagnosticReports/TwitterSilver*.ips 2>/dev/null | head -1); do
+      echo "Crash report: $report"
+      python3 scripts/crash_summary.py "$report"
+    done
+  fi
+  xcrun simctl delete "$id"
+}
+trap finish EXIT
 
 xcodebuild test -project TwitterSilver.xcodeproj -scheme TwitterSilver -destination "id=$id" \
   -derivedDataPath build | grep -E 'error|warning: |failed|passed|✘|✔|\*\*'
