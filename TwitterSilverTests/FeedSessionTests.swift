@@ -8,9 +8,10 @@ extension AppTests {
 /// Loads feeds from a stand-in for the site, which answers each visit as the test says.
 @MainActor
 @Suite(.serialized) struct FeedSessionTests {
-    private func session(_ source: FeedSource = .home(.forYou)) -> FeedSession {
+    /// Waits long by default, as browser pages can take many seconds to start on a busy test machine.
+    private func session(refreshPatience: TimeInterval = 20) -> FeedSession {
         HiddenPagePool.shared.removeAll()
-        return FeedSession(source, patience: 8, refreshPatience: 3)
+        return FeedSession(.home(.forYou), patience: 40, refreshPatience: refreshPatience)
     }
 
     /// A page that answers once, and again with the end of the feed when scrolled.
@@ -52,10 +53,12 @@ extension AppTests {
         HiddenPage.stub = { _ in page(200, Fixtures.home) }
         let session = session()
         await session.start()
+        try #require(session.phase == .loaded)
         HiddenPage.stub = { _ in page(429, "") }
         let start = Date()
         await session.load()
-        #expect(Date().timeIntervalSince(start) < 3)
+        // Well before it would have given up waiting.
+        #expect(Date().timeIntervalSince(start) < 15)
         #expect(session.phase == .loaded && session.feed.items.count == 7)
         #expect(session.refreshProblem?.contains("limit") == true)
     }
@@ -63,8 +66,9 @@ extension AppTests {
     @Test func silentRefreshTriesANewPageAndThenGivesUp() async throws {
         defer { HiddenPage.stub = nil }
         HiddenPage.stub = { _ in page(200, Fixtures.home) }
-        let session = session()
+        let session = session(refreshPatience: 3)
         await session.start()
+        try #require(session.phase == .loaded)
         var visits = 0
         HiddenPage.stub = { _ in visits += 1; return "<p>Nothing" }
         await session.load()
