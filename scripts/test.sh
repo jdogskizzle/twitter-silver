@@ -17,12 +17,31 @@ finish() {
 }
 trap finish EXIT
 
-xcodebuild test -project TwitterSilver.xcodeproj -scheme TwitterSilver -destination "id=$id" \
-  -derivedDataPath build | grep -E 'error|warning: |failed|passed|✘|✔|\*\*'
+run() {
+  xcodebuild "$1" -project TwitterSilver.xcodeproj -scheme TwitterSilver -destination "id=$id" \
+    -derivedDataPath build | grep -E 'error|warning: |failed|passed|✘|✔|\*\*'
+}
+products=build/Build/Products/Debug-iphonesimulator
+run build-for-testing
+
+# iOS 18.4 and 18.5 simulators keep this library where apps don't look for it, and every app that
+# uses WebKit stops at launch. Devices are fine. https://bugs.webkit.org/show_bug.cgi?id=293831
+if [[ $ios == 18.* ]]; then
+  root=$(xcrun simctl list runtimes -j | python3 -c "
+import json, sys
+print(next(r['runtimeRoot'] for r in json.load(sys.stdin)['runtimes'] if r['version'] == '$ios'))")
+  library=$(find "$root/" -name libswiftWebKit.dylib 2>/dev/null | head -1 || true)
+  echo "libswiftWebKit: ${library:-not on disk}"
+  if [ -n "$library" ]; then cp "$library" "$products/"; fi
+  search="$PWD/$products:/System/Cryptexes/OS/usr/lib/swift"
+  export TEST_RUNNER_DYLD_FALLBACK_LIBRARY_PATH=$search SIMCTL_CHILD_DYLD_FALLBACK_LIBRARY_PATH=$search
+fi
+
+run test-without-building
 
 mkdir -p shots
 xcrun simctl bootstatus "$id" -b
-xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/TwitterSilver.app
+xcrun simctl install "$id" "$products/TwitterSilver.app"
 shot() {
   xcrun simctl terminate "$id" "$app" 2>/dev/null || true
   xcrun simctl launch "$id" "$app" "${@:2}"

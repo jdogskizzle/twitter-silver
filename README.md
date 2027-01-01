@@ -26,6 +26,3 @@ Every push to `main` that passes its tests is published there as a new version.
 
 When Twitter changes something, the parser skips what it doesn't know. If a whole screen stops working,
 look first at the operation names in `Bridge.js` and `FeedSource.swift`.
-
-The linker flag `-weak-lswiftWebKit` is there because Xcode 26 links a library that iOS 18 simulators don't
-have. Without it the app stops at launch there.
