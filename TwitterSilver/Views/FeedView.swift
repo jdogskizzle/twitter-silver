@@ -5,6 +5,8 @@ struct FeedView<Header: View>: View {
     @ObservedObject var session: FeedSession
     /// The tweet a thread was opened for, shown larger than the rest.
     var focus: String?
+    /// That tweet, if it's known before the thread has loaded.
+    var known: FeedItem?
     /// Scrolls to the top when this changes.
     var topSignal = 0
     @ViewBuilder var header: Header
@@ -13,7 +15,16 @@ struct FeedView<Header: View>: View {
 
     var body: some View {
         ScrollViewReader { scroll in
-            content.onChange(of: topSignal) { _ in withAnimation { scroll.scrollTo("top", anchor: .top) } }
+            content
+                .onChange(of: topSignal) { _ in withAnimation { scroll.scrollTo("top", anchor: .top) } }
+                .onChange(of: session.feed.items.isEmpty) { isEmpty in
+                    // Tweets this one replies to arrive above it, and shouldn't push it away.
+                    guard !isEmpty, let focus,
+                          let index = session.feed.items.firstIndex(where: { $0.entries.contains { $0.tweet?.id == focus } }),
+                          index > 0 else { return }
+                    let id = session.feed.items[index].id
+                    DispatchQueue.main.async { scroll.scrollTo(id, anchor: .top) }
+                }
         }
         .environment(\.feedSession, session)
         .task(id: [session.generation, session.feed.items.count, filter.blocked.count]) {
@@ -33,15 +44,16 @@ struct FeedView<Header: View>: View {
                         .font(.footnote)
                         .padding(.bottom, 8)
                 }
+                if session.phase == .loaded || known != nil { rows }
                 switch session.phase {
                 case .idle, .loading:
-                    ProgressView().controlSize(.large).padding(.top, 80)
+                    ProgressView().controlSize(.large).padding(.top, known == nil ? 80 : 32)
                 case .failed(let message):
                     problem("Something went wrong", message)
                 case .needsLogin:
                     problem("Twitter wants you to log in again", "Open the browser view to continue.")
                 case .loaded:
-                    rows
+                    EmptyView()
                 }
             }
             .frame(maxWidth: 640)
@@ -57,6 +69,11 @@ struct FeedView<Header: View>: View {
         }
     }
 
+    private var items: [FeedItem] {
+        if session.feed.items.isEmpty, session.phase != .loaded, let known { return [known] }
+        return session.feed.items
+    }
+
     @ViewBuilder private var rows: some View {
         if let problem = session.refreshProblem {
             VStack(spacing: 2) {
@@ -68,20 +85,20 @@ struct FeedView<Header: View>: View {
             .padding(10)
             Divider()
         }
-        if session.feed.items.isEmpty {
+        if items.isEmpty {
             if session.profile?.isProtected == true {
                 Notice(title: "These Tweets are protected") { Image(systemName: "lock") }
             } else {
                 Notice(title: session.source.holdsTweets ? "No Tweets here yet" : "Nothing here yet") { Bird(size: 56) }
             }
         }
-        ForEach(filter.apply(to: session.feed.items, of: session.source, keeping: focus)) { item in
+        ForEach(filter.apply(to: items, of: session.source, keeping: focus)) { item in
             FeedItemView(
                 item: item, focus: focus,
                 waits: filter.waits && !filter.blocked.isEmpty && session.source.isFiltered)
             Divider()
         }
-        if session.feed.hasMore {
+        if session.feed.hasMore, session.phase == .loaded {
             Group {
                 if session.moreFailed {
                     Button("Couldn’t load more. Try again") { Task { await session.loadMore() } }

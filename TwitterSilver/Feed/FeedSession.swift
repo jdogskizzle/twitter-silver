@@ -190,6 +190,7 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
             case .success(.profile(let user)):
                 profile = user
             case .success(.timeline(let timeline)):
+                SeenTweets.shared.remember(timeline.items)
                 if replaceNext { feed.replace(with: timeline) } else { feed.append(timeline) }
                 replaceNext = false
                 refreshProblem = nil

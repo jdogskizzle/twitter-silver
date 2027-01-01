@@ -75,4 +75,19 @@ import Testing
         #expect(playback.player?.isMuted == true)
         playback.stop()
     }
+
+    @Test func openedTweetsAreKnownAlready() throws {
+        let seen = SeenTweets()
+        let home = try ResponseParser.timeline(Fixtures.home).items
+        seen.remember(home)
+        let thread = try ResponseParser.timeline(Fixtures.thread).items
+        let id = "2005000000000000001"
+        let row = try #require(seen.row(id))
+        #expect(row.entries.first?.tweet?.id == id && row.entries.first?.tweet?.retweetedBy == nil)
+        // The thread's own row takes its place only if they're the same one.
+        #expect(thread.contains { $0.id == row.id })
+        #expect(seen.row("1") == nil)
+        seen.forget()
+        #expect(seen.row(id) == nil)
+    }
 }

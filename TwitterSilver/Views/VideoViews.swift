@@ -213,7 +213,11 @@ struct InlineVideo: View {
             }
         }
         .onChange(of: stage.audible) { playback.isMuted = $0 == nil || $0 != url || stage.current != id }
-        .onDisappear { stage.leave(id) }
+        .onDisappear {
+            if let url, playback.player != nil { stage.remember(url, at: playback.time) }
+            playback.stop()
+            stage.leave(id)
+        }
     }
 
     private func report(_ frame: CGRect, _ isOnScreen: Bool) {

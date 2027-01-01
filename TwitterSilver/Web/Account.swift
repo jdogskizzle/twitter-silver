@@ -100,6 +100,7 @@ final class Account: NSObject, ObservableObject {
         state = .checking
         HiddenPagePool.shared.removeAll()
         Interactions.shared.forget()
+        SeenTweets.shared.forget()
         Badges.shared.update((0, 0))
     }
 
