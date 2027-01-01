@@ -89,7 +89,7 @@ private struct FlowingCounts: View {
     }
 
     private func label(_ count: (value: Int, label: String)) -> some View {
-        Text("\(Text(Format.count(count.value)).bold()) \(Text(count.label).foregroundStyle(.secondary))")
+        Text("\(Text(Format.count(count.value)).bold()) \(Text(count.label).foregroundColor(.secondary))")
             .font(.subheadline)
             .lineLimit(1)
     }

@@ -152,8 +152,8 @@ private struct MediaViewer: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
-                if media[index].kind == .photo {
-                    ToolbarItem(placement: .primaryAction) { ShareButton(url: media[index].largeURL) }
+                ToolbarItem(placement: .primaryAction) {
+                    if media[index].kind == .photo { ShareButton(url: media[index].largeURL) }
                 }
             }
             .safeAreaInset(edge: .bottom) {

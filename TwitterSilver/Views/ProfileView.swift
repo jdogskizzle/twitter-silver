@@ -89,7 +89,7 @@ private struct ProfileHeader: View {
 
     @ViewBuilder private func count(_ value: Int?, _ label: String) -> some View {
         if let value {
-            Text("\(Text(Format.count(value)).bold()) \(Text(label).foregroundStyle(.secondary))").font(.subheadline)
+            Text("\(Text(Format.count(value)).bold()) \(Text(label).foregroundColor(.secondary))").font(.subheadline)
         }
     }
 }
