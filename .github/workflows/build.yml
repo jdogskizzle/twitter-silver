@@ -31,7 +31,6 @@ jobs:
         include:
           - {ios: '15.5', runner: macos-15, xcode: '26.3', device: iPhone 13, download: true}
           - {ios: '18.5', runner: macos-15, xcode: '26.3', device: iPhone 16}
-          - {ios: '26.5', runner: macos-26, xcode: '26.6', device: iPhone 17}
     name: test (iOS ${{ matrix.ios }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -53,10 +52,12 @@ jobs:
           path: shots
 
   ipa:
-    runs-on: xcode-27
+    # For iOS 27's SDK: runner xcode-27, Xcode_27.2.app and a simulator with iOS 27.2.
+    # Those runners are often fully booked, so this uses iOS 26's for now.
+    runs-on: macos-26
     timeout-minutes: 45
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - name: Build unsigned IPA
@@ -69,8 +70,8 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/TwitterSilver.app Payload/
           zip -qry TwitterSilver.ipa Payload
-      - name: Test on iOS 27
-        run: scripts/test.sh 'iPhone 18 Pro' 27.2
+      - name: Test on iOS 26
+        run: scripts/test.sh 'iPhone 17' 26.5
       - uses: actions/upload-artifact@v4
         with:
           name: ipa

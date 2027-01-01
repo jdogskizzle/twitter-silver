@@ -1,7 +1,6 @@
 # Twitter Silver
 
-A native iOS client for Twitter, for sideloading. It needs iOS 15 or later, the
-oldest that Xcode 27 can build for.
+A native iOS client for Twitter, for sideloading. It needs iOS 15 or later.
 
 It uses no API key. The site runs in a browser page hidden behind the app, logged in as you, and the
 app shows the data that page fetches for itself. This version reads only: home, threads,
