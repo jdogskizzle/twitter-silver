@@ -35,6 +35,7 @@ source = {
         "iconURL": ICON,
         "tintColor": "#1DA1F2",
         "category": "social",
+        "screenshots": [f"{REPO}/releases/download/v{version}/{name}.png" for name in ("home", "tweet", "profile")],
         "versions": [{
             "version": version,
             "buildVersion": build,

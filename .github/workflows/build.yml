@@ -87,10 +87,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ipa
+      - uses: actions/download-artifact@v4
+        with:
+          name: screenshots
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           export NOTES="$(git log -1 --format=%B)"
           python3 scripts/make_source.py "$VERSION" "$GITHUB_RUN_NUMBER" TwitterSilver.ipa source.json
-          gh release create "v$VERSION" TwitterSilver.ipa source.json \
+          gh release create "v$VERSION" TwitterSilver.ipa source.json ./*.png \
             --target "$GITHUB_SHA" --title "$VERSION" --notes "$NOTES" --latest
