@@ -42,7 +42,7 @@ jobs:
       - if: matrix.download
         name: Download simulator
         run: |
-          xcodes runtimes install "iOS ${{ matrix.ios }}"
+          sudo xcodes runtimes install "iOS ${{ matrix.ios }}"
           xcrun simctl list runtimes
       - name: Test
         run: scripts/test.sh "${{ matrix.device }}" "${{ matrix.ios }}"
