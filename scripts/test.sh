@@ -5,6 +5,8 @@ set -euo pipefail
 device=$1 ios=$2 app=com.jdogskizzle.twittersilver
 
 id=$(xcrun simctl create silver "$device" "iOS$ios")
+# Starts now, so that the rush after its first start is over by the time the tests run.
+xcrun simctl boot "$id"
 
 finish() {
   if [ $? -ne 0 ]; then
@@ -37,6 +39,7 @@ print(next(r['runtimeRoot'] for r in json.load(sys.stdin)['runtimes'] if r['vers
   export TEST_RUNNER_DYLD_FALLBACK_LIBRARY_PATH=$search SIMCTL_CHILD_DYLD_FALLBACK_LIBRARY_PATH=$search
 fi
 
+xcrun simctl bootstatus "$id" -b
 run test-without-building
 
 mkdir -p shots

@@ -52,7 +52,7 @@ extension AppTests {
     }
 
     private func wait(_ condition: () -> Bool) async throws {
-        for _ in 0..<200 where !condition() { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<800 where !condition() { try await Task.sleep(nanoseconds: 50_000_000) }
         try #require(condition())
     }
 
