@@ -27,7 +27,7 @@ struct BrowserView: View {
     }
 }
 
-private struct SitePage: UIViewRepresentable {
+struct SitePage: UIViewRepresentable {
     let url: URL
 
     func makeUIView(context: Context) -> WKWebView {

@@ -17,6 +17,10 @@ public struct User: Identifiable, Hashable, Sendable {
     public var tweetCount: Int?
     public var badge: Badge?
     public var isProtected = false
+    public var isFollowed = false
+    public var followsYou = false
+    public var isMuted = false
+    public var isBlocked = false
 }
 
 public enum TextRun: Hashable, Sendable {
@@ -90,9 +94,45 @@ public struct Tweet: Identifiable, Hashable, Sendable {
     public var quotes = 0
     public var likes = 0
     public var views: Int?
+    public var isLiked = false
+    public var isRetweeted = false
+    public var isBookmarked = false
+    /// A Community Note's text.
+    public var note: [TextRun] = []
+    /// The app it was sent from, such as "Twitter for iPhone".
+    public var source: String?
 
     public var plainText: String { text.map(\.display).joined() }
     public var url: URL { URL(string: "https://twitter.com/\(author.handle)/status/\(id)")! }
+}
+
+public struct Trend: Hashable, Sendable {
+    public var name: String
+    public var context: String?
+    public var detail: String?
+    public var url: URL
+}
+
+public struct TweetList: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var summary: String?
+    public var owner: User?
+    public var members: Int
+    public var isPrivate: Bool
+    public var url: URL { URL(string: "https://twitter.com/i/lists/\(id)")! }
+}
+
+public struct Activity: Identifiable, Hashable, Sendable {
+    public enum Kind: Hashable, Sendable { case like, retweet, follow, other }
+
+    public var id: String
+    public var kind: Kind
+    public var message: String
+    public var date: Date?
+    public var users: [User]
+    public var tweet: Tweet?
+    public var url: URL?
 }
 
 /// One row of a feed: a single tweet, or several joined as a conversation.
@@ -100,11 +140,19 @@ public struct FeedItem: Identifiable, Hashable, Sendable {
     public enum Entry: Identifiable, Hashable, Sendable {
         case tweet(Tweet)
         case unavailable(id: String, message: String)
+        case user(User)
+        case trend(Trend)
+        case list(TweetList)
+        case activity(Activity)
 
         public var id: String {
             switch self {
             case .tweet(let tweet): tweet.retweetedBy.map { "\(tweet.id)-rt-\($0.id)" } ?? tweet.id
             case .unavailable(let id, _): id
+            case .user(let user): "user-" + user.id
+            case .trend(let trend): "trend-" + trend.name
+            case .list(let list): "list-" + list.id
+            case .activity(let activity): "activity-" + activity.id
             }
         }
 

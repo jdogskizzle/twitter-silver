@@ -56,6 +56,12 @@ public enum Fixtures {
         entities: """
         {"urls":[{"url":"https://t.co/abc123","expanded_url":"https://x.com/harbourheron/status/2005000000000000002","display_url":"x.com/harbourheron/s…"}],
         "user_mentions":[{"screen_name":"HarbourHeron"}],"hashtags":[{"text":"birdsong"}]}
+        """,
+        legacy: ",\"favorited\":true,\"bookmark_count\":4",
+        extra: """
+        ,"source":"<a href=\\"http://twitter.com/download/iphone\\" rel=\\"nofollow\\">Twitter for iPhone</a>",
+        "birdwatch_pivot":{"title":"Readers added context","subtitle":{"text":"Wrens prefer coffee. example.com/wrens",
+        "entities":[{"fromIndex":21,"toIndex":38,"ref":{"type":"TimelineUrl","url":"https://example.com/wrens"}}]}}
         """)
 
     private static let photo = tweet(
@@ -143,4 +149,61 @@ public enum Fixtures {
     public static let profile = "{\"data\":{\"user\":\(wren)}}"
 
     public static let end = "{\"data\":{\"home\":{\"home_timeline_urt\":" + instructions([cursor("same")]) + "}}}"
+
+    private static func timeline(_ path: [String], _ entries: [String]) -> String {
+        path.reversed().reduce(instructions(entries)) { "{\"\($1)\":\($0)}" }
+    }
+
+    private static func activity(_ id: String, _ icon: String, _ text: String, users: [String], tweet: String? = nil) -> String {
+        """
+        {"itemType":"TimelineNotification","id":"\(id)","notification_icon":"\(icon)","timestamp_ms":"2026-12-31T09:30:00.000Z",
+        "rich_message":{"text":"\(text)","entities":[]},"notification_url":{"url":"/wren_example","urlType":"ExternalUrl"},
+        "template":{"from_users":[\(users.map { "{\"user_results\":\($0)}" }.joined(separator: ","))],
+        "target_objects":[\(tweet.map { "{\"tweet_results\":{\"result\":\($0)}}" } ?? "")]}}
+        """
+    }
+
+    public static let activity = timeline(["data", "viewer_v2", "user_results", "result", "notification_timeline", "timeline"], [
+        entry("notification-1", activity("1", "heart_icon", "Harbour Heron and Finch & Co liked your post", users: [heron, finch], tweet: plain)),
+        entry("notification-2", activity("2", "person_icon", "Harbour Heron followed you", users: [heron])),
+        entry("notification-3", activity("3", "retweet_icon", "Finch & Co reposted your post", users: [finch], tweet: photo)),
+        entry("notification-4", content(reply)),
+        cursor("next"),
+    ])
+
+    private static func trend(_ name: String, _ context: String, _ detail: String, promoted: Bool = false) -> String {
+        """
+        {"itemType":"TimelineTrend","name":"\(name)","trend_metadata":{"domain_context":"\(context)","meta_description":"\(detail)"}
+        \(promoted ? ",\"promoted_metadata\":{}" : "")}
+        """
+    }
+
+    public static let explore = timeline(["data", "timeline", "timeline"], [
+        entry("trend-1", trend("#birdsong", "Trending in Nature", "12.4K posts")),
+        entry("trend-2", trend("Seed Co", "Promoted", "Buy seed", promoted: true)),
+        entry("trend-3", trend("Dawn chorus", "Music · Trending", "3,201 posts")),
+        entry("trend-4", trend("High tide", "Only on X · Trending", "890 posts")),
+    ])
+
+    public static let people = timeline(["data", "user", "result", "timeline", "timeline"], [
+        entry("user-102", "{\"itemType\":\"TimelineUser\",\"user_results\":\(heron)}"),
+        entry("user-103", "{\"itemType\":\"TimelineUser\",\"user_results\":\(finch)}"),
+        cursor("0|123"),
+    ])
+
+    public static let lists = timeline(["data", "viewer", "list_management_timeline", "timeline"], [
+        module("owned-subscribed-list-module-0", ["""
+        {"itemType":"TimelineTwitterList","list":{"id_str":"77","name":"Songbirds","description":"The loud ones","member_count":12,"mode":"Private","user_results":\(wren)}}
+        """]),
+        module("list-to-follow-module-0", ["""
+        {"itemType":"TimelineTwitterList","list":{"id_str":"78","name":"Suggested","member_count":1,"mode":"Public","user_results":\(finch)}}
+        """]),
+    ])
+
+    public static func about(_ place: String, handle: String) -> String {
+        """
+        {"data":{"user_result_by_screen_name":{"result":{"__typename":"User","core":{"screen_name":"\(handle)"},
+        "about_profile":{"account_based_in":"\(place)","location_accurate":false}}}}}
+        """
+    }
 }

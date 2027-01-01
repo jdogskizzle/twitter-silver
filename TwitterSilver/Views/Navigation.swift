@@ -71,6 +71,7 @@ private struct DestinationView: View {
         case .thread(let id): ThreadView(id: id)
         case .profile(let handle): ProfileView(handle: handle)
         case .search(let query): SearchResults(query: query).navigationTitle(query)
+        case .feed(let source, let title): FeedScreen(source, title: title)
         }
     }
 }

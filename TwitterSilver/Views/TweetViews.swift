@@ -20,7 +20,11 @@ struct TweetRow: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    TweetByline(tweet: tweet)
+                    HStack {
+                        TweetByline(tweet: tweet)
+                        Spacer(minLength: 4)
+                        TweetMenu(tweet: tweet)
+                    }
                     if let handle = tweet.replyingTo { ReplyingTo(handle: handle) }
                     TweetContent(tweet: tweet)
                     TweetActions(tweet: tweet)
@@ -51,30 +55,41 @@ struct FocusedTweetView: View {
                     Text("@" + tweet.author.handle).foregroundStyle(.secondary)
                 }
                 .onTapGesture { openURL(tweet.author.url) }
+                Spacer(minLength: 4)
+                TweetMenu(tweet: tweet)
             }
             if let handle = tweet.replyingTo { ReplyingTo(handle: handle) }
             TweetContent(tweet: tweet, font: .title3, isSelectable: true)
             if let date = tweet.date {
-                Text(date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                Text(([date.formatted(date: .abbreviated, time: .shortened), tweet.source].compactMap { $0 }).joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
             Divider()
             FlowingCounts(counts: [
-                (tweet.retweets, "Retweets"), (tweet.quotes, "Quote Tweets"),
-                (tweet.likes, "Likes"), (tweet.views ?? 0, "Views"),
+                .init(value: tweet.retweets, label: "Retweets", url: page("retweets")),
+                .init(value: tweet.quotes, label: "Quote Tweets", url: page("quotes")),
+                .init(value: tweet.likes, label: "Likes", url: page("likes")),
+                .init(value: tweet.views ?? 0, label: "Views", url: nil),
             ])
             Divider()
-            HStack {
-                Spacer()
-                ShareButton(url: tweet.url) { Label("Share Tweet", systemImage: "square.and.arrow.up") }
-                Spacer()
-            }
+            TweetActions(tweet: tweet, showsCounts: false)
         }
         .padding(14)
     }
+
+    private func page(_ name: String) -> URL { tweet.url.appendingPathComponent(name) }
 }
 
 private struct FlowingCounts: View {
-    let counts: [(value: Int, label: String)]
+    struct Count {
+        let value: Int
+        let label: String
+        let url: URL?
+    }
+
+    let counts: [Count]
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let shown = counts.filter { $0.value > 0 }
@@ -88,10 +103,14 @@ private struct FlowingCounts: View {
         }
     }
 
-    private func label(_ count: (value: Int, label: String)) -> some View {
-        Text("\(Text(Format.count(count.value)).bold()) \(Text(count.label).foregroundColor(.secondary))")
-            .font(.subheadline)
-            .lineLimit(1)
+    private func label(_ count: Count) -> some View {
+        Button { if let url = count.url { openURL(url) } } label: {
+            Text("\(Text(Format.count(count.value)).bold()) \(Text(count.label).foregroundColor(.secondary))")
+                .font(.subheadline)
+                .lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .disabled(count.url == nil)
     }
 }
 
@@ -108,11 +127,19 @@ struct TweetContent: View {
                 RunsText(runs: tweet.text, font: font, isSelectable: isSelectable)
             }
             if !tweet.media.isEmpty { MediaGrid(media: tweet.media) }
-            if let poll = tweet.poll { PollView(poll: poll) }
+            if let poll = tweet.poll { PollView(poll: poll, page: tweet.url) }
             if showsQuote, let quote = tweet.quote {
                 QuoteView(quote: quote)
             } else if tweet.media.isEmpty, let card = tweet.card {
                 CardView(card: card)
+            }
+            if !tweet.note.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Readers added context", systemImage: "person.2.fill").font(.subheadline.bold())
+                    RunsText(runs: tweet.note, font: .subheadline)
+                }
+                .padding(12)
+                .outlined()
             }
         }
     }
@@ -172,6 +199,7 @@ struct NameLabel: View {
             if user.isProtected {
                 Image(systemName: "lock.fill").accessibilityLabel("Protected")
             }
+            CountryFlag(handle: user.handle)
         }
     }
 }
@@ -201,33 +229,116 @@ struct TweetNote: View {
     }
 }
 
-/// Counts only: this version reads Twitter, and doesn't act on it.
 private struct TweetActions: View {
     let tweet: Tweet
+    var showsCounts = true
+    @ObservedObject private var interactions = Interactions.shared
+    @State private var asksHowToRetweet = false
 
     var body: some View {
-        HStack {
-            count(tweet.replies, "bubble.left", "Replies")
-            count(tweet.retweets + tweet.quotes, "arrow.2.squarepath", "Retweets")
-            count(tweet.likes, "heart", "Likes")
-            count(tweet.views ?? 0, "chart.bar", "Views")
-            ShareButton(url: tweet.url) { Image(systemName: "square.and.arrow.up") }
+        let isRetweeted = interactions.isOn(.retweet, tweet)
+        let isLiked = interactions.isOn(.like, tweet)
+        let isBookmarked = interactions.isOn(.bookmark, tweet)
+        HStack(spacing: 0) {
+            button("Reply", "bubble.left", count: tweet.replies) {
+                Presenter.shared.sheet = .compose(Draft(replyingTo: tweet))
+            }
+            button(
+                isRetweeted ? "Undo Retweet" : "Retweet", "arrow.2.squarepath",
+                count: interactions.count(.retweet, tweet), color: isRetweeted ? .green : nil
+            ) { asksHowToRetweet = true }
+            .confirmationDialog("Retweet", isPresented: $asksHowToRetweet) {
+                Button(isRetweeted ? "Undo Retweet" : "Retweet") { interactions.toggle(.retweet, tweet) }
+                Button("Quote Tweet") { Presenter.shared.sheet = .compose(Draft(quoting: tweet)) }
+            }
+            button(
+                isLiked ? "Unlike" : "Like", isLiked ? "heart.fill" : "heart",
+                count: interactions.count(.like, tweet), color: isLiked ? .pink : nil
+            ) { interactions.toggle(.like, tweet) }
+            if showsCounts {
+                label("chart.bar", count: tweet.views ?? 0)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(tweet.views ?? 0) Views")
+            }
+            button(
+                isBookmarked ? "Remove bookmark" : "Bookmark", isBookmarked ? "bookmark.fill" : "bookmark",
+                color: isBookmarked ? .twitterBlue : nil
+            ) { interactions.toggle(.bookmark, tweet) }
+            .frame(maxWidth: showsCounts ? 36 : nil)
+            ShareButton(url: tweet.url) { Image(systemName: "square.and.arrow.up").padding(.vertical, 6) }
                 .accessibilityLabel("Share Tweet")
         }
-        .font(.footnote)
+        .font(showsCounts ? .footnote : .title3)
         .foregroundStyle(.secondary)
-        .padding(.top, 4)
+        .buttonStyle(.plain)
     }
 
-    private func count(_ value: Int, _ symbol: String, _ name: String) -> some View {
+    private func button(
+        _ name: String, _ symbol: String, count: Int = 0, color: Color? = nil, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            label(symbol, count: count).foregroundStyle(color ?? Color.secondary).contentShape(.rect)
+        }
+        .accessibilityLabel(name)
+        .accessibilityValue(count > 0 ? Format.count(count) : "")
+    }
+
+    private func label(_ symbol: String, count: Int) -> some View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
-            if value > 0 { Text(Format.count(value)).monospacedDigit() }
+            if showsCounts, count > 0 { Text(Format.count(count)).monospacedDigit() }
         }
         .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(value) \(name)")
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: showsCounts ? .leading : .center)
+    }
+}
+
+private struct TweetMenu: View {
+    let tweet: Tweet
+    @ObservedObject private var account = Account.shared
+    @State private var translates = false
+
+    var body: some View {
+        Menu {
+            if #available(iOS 17.4, *), !tweet.plainText.isEmpty {
+                Button("Translate Tweet", systemImage: "character.bubble") { translates = true }
+            }
+            Button("Copy link", systemImage: "link") { UIPasteboard.general.url = tweet.url }
+            Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = tweet.plainText }
+            if tweet.author.handle.lowercased() == account.handle?.lowercased() {
+                Button("Delete, pin or edit…", systemImage: "trash") { open("Your Tweet") }
+            } else {
+                Button("Mute, block or report…", systemImage: "flag") { open("Tweet") }
+            }
+        } label: {
+            Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(minWidth: 28, minHeight: 20).contentShape(.rect)
+        }
+        .accessibilityLabel("More")
+        .translates(tweet.plainText, isPresented: $translates)
+    }
+
+    /// These stay on the site, which asks the right questions for each.
+    private func open(_ title: String) {
+        Presenter.shared.sheet = .browser(title: title, url: FeedSource.thread(id: tweet.id).url)
+    }
+}
+
+/// The flag of the country Twitter says an account is based in.
+struct CountryFlag: View {
+    let handle: String
+    @AppStorage(CountryBook.setting) private var isOn = true
+    @State private var country: Country?
+
+    var body: some View {
+        // Always has a size, since a view without one wouldn't start its task.
+        Text(isOn ? country?.flag ?? "" : "")
+            .accessibilityLabel(country.map { "Based in \($0.name)" } ?? "")
+            .accessibilityHidden(country == nil || !isOn)
+            .task(id: isOn ? handle : nil) {
+                country = CountryBook.shared.known(handle)
+                if isOn, country == nil { country = await CountryBook.shared.country(of: handle) }
+            }
     }
 }
 
@@ -271,6 +382,7 @@ struct UnavailableTweet: View {
 
 private struct PollView: View {
     let poll: Poll
+    let page: URL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -293,9 +405,14 @@ private struct PollView: View {
                     }
                 }
             }
-            Text("\(Format.count(poll.totalVotes)) votes\(poll.isFinal ? " · Final results" : "")")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            HStack {
+                Text("\(Format.count(poll.totalVotes)) votes\(poll.isFinal ? " · Final results" : "")")
+                    .foregroundStyle(.secondary)
+                if !poll.isFinal {
+                    Button("Vote") { Presenter.shared.sheet = .browser(title: "Vote", url: page) }
+                }
+            }
+            .font(.footnote)
         }
     }
 }

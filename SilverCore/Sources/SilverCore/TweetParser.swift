@@ -13,7 +13,7 @@ enum TweetParser {
         guard depth < 3,
               let id = node["rest_id"].string ?? legacy["id_str"].string,
               let author = user(node["core"]["user_results"]["result"]),
-              legacy.exists
+              legacy.exists || node["details"].exists
         else { return nil }
 
         let original = legacy["retweeted_status_result"]["result"]
@@ -24,12 +24,13 @@ enum TweetParser {
             return tweet
         }
 
-        let mediaEntities = legacy["extended_entities"]["media"].exists
-            ? legacy["extended_entities"]["media"] : legacy["entities"]["media"]
+        let mediaEntities = [legacy["extended_entities"]["media"], legacy["entities"]["media"], node["media_entities2"]]
+            .first(where: \.exists) ?? JSON(nil)
         var hidden = Set(mediaEntities.array.compactMap { $0["url"].string })
 
         var quote: Quote?
-        let quoted = node["quoted_status_result"]["result"]
+        let quoted = node["quoted_status_result"].exists
+            ? node["quoted_status_result"]["result"] : node["quoted_tweet_results"]["result"]
         if let inner = tweet(quoted, depth: depth + 1) {
             quote = .tweet(inner)
         } else if depth == 0, legacy["is_quote_status"].bool {
@@ -39,7 +40,7 @@ enum TweetParser {
 
         // Long tweets carry their full text separately.
         let note = node["note_tweet"]["note_tweet_results"]["result"]
-        var text = note["text"].nonEmptyString ?? legacy["full_text"].string ?? ""
+        var text = note["text"].nonEmptyString ?? legacy["full_text"].string ?? node["details"]["full_text"].string ?? ""
         let entities = note["text"].nonEmptyString != nil ? note["entity_set"] : legacy["entities"]
         if note["text"].nonEmptyString == nil, let start = legacy["display_text_range"].array.first?.int, start > 0 {
             // Drops the automatic "@someone" at the start of replies.
@@ -47,26 +48,34 @@ enum TweetParser {
         }
 
         let card = node["card"]["legacy"].exists ? node["card"]["legacy"] : node["card"]
+        let counts = node["counts"]
+        func count(_ key: String) -> Int { legacy[key].int ?? counts[key].int ?? 0 }
         return Tweet(
             id: id,
             author: author,
             text: TextParser.runs(text, entities: entities, hiding: hidden),
             date: date(fromID: id),
-            replyingTo: legacy["in_reply_to_screen_name"].nonEmptyString,
+            replyingTo: legacy["in_reply_to_screen_name"].nonEmptyString
+                ?? node["reply_to_user_results"]["result"]["core"]["screen_name"].nonEmptyString,
             media: mediaEntities.array.compactMap(media),
-            card: linkCard(card, links: entities["urls"].array),
+            card: article(node, author: author) ?? linkCard(card, links: entities["urls"].array),
             poll: poll(card),
             quote: quote,
-            replies: legacy["reply_count"].int ?? 0,
-            retweets: legacy["retweet_count"].int ?? 0,
-            quotes: legacy["quote_count"].int ?? 0,
-            likes: legacy["favorite_count"].int ?? 0,
-            views: node["views"]["count"].int
+            replies: count("reply_count"),
+            retweets: count("retweet_count"),
+            quotes: count("quote_count"),
+            likes: count("favorite_count"),
+            views: node["views"]["count"].int,
+            isLiked: legacy["favorited"].bool,
+            isRetweeted: legacy["retweeted"].bool,
+            isBookmarked: legacy["bookmarked"].bool,
+            note: communityNote(node["birdwatch_pivot"]),
+            source: node["source"].string.flatMap(sourceName)
         )
     }
 
     static func user(_ result: JSON) -> User? {
-        // Names have been moving from `legacy` to `core`; accept either.
+        // The site has been moving everything out of `legacy`; accept either place.
         let legacy = result["legacy"], core = result["core"]
         guard let handle = core["screen_name"].nonEmptyString ?? legacy["screen_name"].nonEmptyString,
               let id = result["rest_id"].string ?? legacy["id_str"].string
@@ -77,10 +86,14 @@ enum TweetParser {
         case "Business": .business
         case "Government": .government
         default:
-            result["is_blue_verified"].bool || legacy["verified"].bool || result["verification"]["verified"].bool
+            result["is_blue_verified"].bool || result["verification"]["is_blue_verified"].bool || legacy["verified"].bool || result["verification"]["verified"].bool
                 ? .blue : nil
         }
+        func relation(_ key: String) -> Bool {
+            result["relationship_perspectives"][key].bool || legacy[key].bool
+        }
         let avatar = result["avatar"]["image_url"].string ?? legacy["profile_image_url_https"].string
+        let entities = result["profile_bio"]["entities"].exists ? result["profile_bio"]["entities"] : legacy["entities"]
         let bio = result["profile_bio"]["description"].nonEmptyString ?? legacy["description"].string ?? ""
 
         return User(
@@ -88,16 +101,21 @@ enum TweetParser {
             name: TextParser.unescape(core["name"].string ?? legacy["name"].string ?? handle),
             handle: handle,
             avatarURL: avatar.flatMap { URL(string: $0.replacingOccurrences(of: "_normal.", with: "_200x200.")) },
-            bannerURL: legacy["profile_banner_url"].url.map { $0.appendingPathComponent("1500x500") },
-            bio: TextParser.runs(bio, entities: legacy["entities"]["description"]),
+            bannerURL: (result["banner"]["image_url"].url ?? legacy["profile_banner_url"].url).map { $0.appendingPathComponent("1500x500") },
+            bio: TextParser.runs(bio, entities: entities["description"]),
             location: result["location"]["location"].nonEmptyString ?? legacy["location"].nonEmptyString,
-            website: legacy["entities"]["url"]["urls"].array.first.flatMap(TextParser.link),
+            website: entities["url"]["urls"].array.first.flatMap(TextParser.link)
+                ?? result["website"]["url"].url.map { .link(display: TextParser.birdified($0.host ?? $0.absoluteString), url: $0) },
             joined: joined(core["created_at"].string ?? legacy["created_at"].string),
-            followers: legacy["followers_count"].int,
-            following: legacy["friends_count"].int,
-            tweetCount: legacy["statuses_count"].int,
+            followers: legacy["followers_count"].int ?? result["relationship_counts"]["followers"].int,
+            following: legacy["friends_count"].int ?? result["relationship_counts"]["following"].int,
+            tweetCount: legacy["statuses_count"].int ?? result["tweet_counts"]["tweets"].int,
             badge: badge,
-            isProtected: result["privacy"]["protected"].bool || legacy["protected"].bool
+            isProtected: result["privacy"]["protected"].bool || legacy["protected"].bool,
+            isFollowed: relation("following"),
+            followsYou: relation("followed_by"),
+            isMuted: relation("muting"),
+            isBlocked: relation("blocking")
         )
     }
 
@@ -130,7 +148,7 @@ enum TweetParser {
     }
 
     /// Only for the site's own notices, never for what people wrote.
-    private static func birdLanguage(_ notice: String) -> String {
+    static func birdLanguage(_ notice: String) -> String {
         noticeWords.reduce(notice) { $1.0.replacing(in: $0, with: $1.1) }
     }
 
@@ -138,6 +156,9 @@ enum TweetParser {
         (Pattern(#"\s*Learn more$"#), ""),
         (Pattern(#"\b[Pp]ost\b"#), "Tweet"),
         (Pattern(#"\b[Pp]osts\b"#), "Tweets"),
+        (Pattern(#"\b[Rr]eposted\b"#), "Retweeted"),
+        (Pattern(#"\b[Rr]eposts\b"#), "Retweets"),
+        (Pattern(#"\b[Rr]epost\b"#), "Retweet"),
         (Pattern(#"\bon X\b"#), "on Twitter"),
     ]
 
@@ -173,6 +194,41 @@ enum TweetParser {
         return variants
             .filter { $0["content_type"].string == "video/mp4" }
             .max { ($0["bitrate"].int ?? 0) < ($1["bitrate"].int ?? 0) }?["url"].url
+    }
+
+    private static func communityNote(_ pivot: JSON) -> [TextRun] {
+        let subtitle = pivot["subtitle"]
+        guard let text = subtitle["text"].nonEmptyString else { return [] }
+        // Links are given as ranges here, over the text as shown.
+        let units = Array(text.utf16)
+        var runs: [TextRun] = []
+        var position = 0
+        for entity in subtitle["entities"].array {
+            guard let from = entity["fromIndex"].int, let to = entity["toIndex"].int,
+                  let url = entity["ref"]["url"].url, from >= position, to > from, to <= units.count else { continue }
+            if from > position { runs.append(.text(String(decoding: units[position..<from], as: UTF16.self))) }
+            runs.append(.link(display: TextParser.birdified(String(decoding: units[from..<to], as: UTF16.self)), url: url))
+            position = to
+        }
+        if position < units.count { runs.append(.text(String(decoding: units[position...], as: UTF16.self))) }
+        return runs
+    }
+
+    private static func sourceName(_ html: String) -> String? {
+        let name = TextParser.unescape(tag.replacing(in: html, with: "")).trimmingCharacters(in: .whitespaces)
+        if name.hasPrefix("X for ") { return "Twitter" + name.dropFirst(1) }
+        return name.isEmpty ? nil : name
+    }
+
+    private static let tag = Pattern("<[^>]*>")
+
+    private static func article(_ node: JSON, author: User) -> LinkCard? {
+        let article = node["article"]["article_results"]["result"]
+        guard let title = article["title"].nonEmptyString, let id = node["rest_id"].string,
+              let url = URL(string: "https://x.com/\(author.handle)/article/\(id)") else { return nil }
+        return LinkCard(
+            title: title, summary: article["preview_text"].nonEmptyString, domain: "Article",
+            imageURL: article["cover_media"]["media_info"]["original_img_url"].url, url: url)
     }
 
     private static func bindings(_ card: JSON) -> [String: JSON] {

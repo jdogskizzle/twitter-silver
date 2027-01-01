@@ -5,6 +5,7 @@ public enum Destination: Hashable, Sendable {
     case thread(id: String)
     case profile(handle: String)
     case search(String)
+    case feed(FeedSource, title: String)
 
     private static let hosts: Set<String> = ["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"]
     private static let reserved: Set<String> = [
@@ -20,7 +21,26 @@ public enum Destination: Hashable, Sendable {
 
         if let index = parts.firstIndex(where: { $0 == "status" || $0 == "statuses" }),
            index >= 1, index + 1 < parts.count, parts[index + 1].allSatisfy(\.isNumber) {
-            self = .thread(id: parts[index + 1])
+            let id = parts[index + 1]
+            switch index + 2 < parts.count ? parts[index + 2] : "" {
+            case "retweets", "reposts": self = .feed(.retweeters(id: id), title: "Retweeted by")
+            case "likes": self = .feed(.likers(id: id), title: "Liked by")
+            case "quotes": self = .feed(.search("quoted_tweet_id:\(id)", .latest), title: "Quote Tweets")
+            default: self = .thread(id: id)
+            }
+        } else if parts.count >= 3, parts[0] == "i", parts[1] == "lists", parts[2].allSatisfy(\.isNumber) {
+            self = .feed(.list(id: parts[2]), title: "List")
+        } else if parts.count >= 3, parts[0] == "i", parts[1] == "communities", parts[2].allSatisfy(\.isNumber) {
+            self = .feed(.community(id: parts[2]), title: "Community")
+        } else if parts == ["i", "bookmarks"] {
+            self = .feed(.bookmarks, title: "Bookmarks")
+        } else if parts.count == 2, !Self.reserved.contains(parts[0].lowercased()), Self.isHandle(parts[0]),
+                  ["followers", "verified_followers", "following", "lists"].contains(parts[1]) {
+            switch parts[1] {
+            case "following": self = .feed(.following(handle: parts[0]), title: "Following")
+            case "lists": self = .feed(.lists(handle: parts[0]), title: "Lists")
+            default: self = .feed(.followers(handle: parts[0]), title: "Followers")
+            }
         } else if parts.count == 2, parts[0] == "hashtag" {
             self = .search("#" + parts[1])
         } else if parts == ["search"],

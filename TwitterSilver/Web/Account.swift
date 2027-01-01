@@ -35,6 +35,9 @@ final class Account: NSObject, ObservableObject {
         let store = WKWebsiteDataStore.default()
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         handle = nil
+        CountryBook.shared.forget()
+        Interactions.shared.forget()
+        Badges.shared.update((0, 0))
         await check()
     }
 }

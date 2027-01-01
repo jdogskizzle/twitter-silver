@@ -112,4 +112,45 @@ private final class Recorder: HiddenPageOwner {
         await page.navigate(to: FeedSource.search("a b", .latest).url)
         #expect(try await page.webView.evaluateJavaScript("window.went") as? String == "/search?q=a%20b&src=typed_query&f=live")
     }
+
+    @Test func readsDataWrittenIntoThePage() async throws {
+        let page = try await open(
+            "<script>window.data = {value:\(quoted(Fixtures.thread)), other:\"{}\"};</script>", at: "https://x.com/wren_example/status/42")
+        try await wait { !recorder.responses.isEmpty }
+        let response = try #require(recorder.responses.first)
+        #expect(FeedSource.thread(id: "42").accepts(response))
+        #expect(try !ResponseParser.timeline(response.body).items.isEmpty)
+        withExtendedLifetime(page) {}
+    }
+
+    @Test func pressesTheClassicButtons() async throws {
+        let page = try await open("""
+            <article><a href="/wren/status/41">1h</a><button data-testid="like">no</button></article>
+            <article><a href="/wren/status/42">1h</a>
+            <button data-testid="like" onclick="this.dataset.testid = 'unlike'">Like</button>
+            <button data-testid="retweet" onclick="menu.hidden = false; menu.dataset.testid = 'retweetConfirm'">Retweet</button></article>
+            <button id="menu" hidden onclick="document.querySelector('[data-testid=retweet]').dataset.testid = 'unretweet'">Retweet</button>
+            <button data-testid="7-unfollow" onclick="sheet.dataset.testid = 'confirmationSheetConfirm'">Following</button>
+            <button id="sheet" onclick="document.querySelector('[data-testid=\\'7-unfollow\\']').dataset.testid = '7-follow'">Unfollow</button>
+            """)
+        #expect(try await page.act(["kind": "like", "id": "42", "on": true]) == "done")
+        #expect(try await page.act(["kind": "like", "id": "42", "on": true]) == "already")
+        #expect(try await page.act(["kind": "like", "id": "41", "on": false]) == "already")
+        #expect(try await page.act(["kind": "retweet", "id": "42", "on": true]) == "done")
+        #expect(try await page.act(["kind": "follow", "id": "7", "on": false]) == "done")
+    }
+
+    @Test func pressesTheNewButtonsAndSendsTweets() async throws {
+        let page = try await open("""
+            <article><a href="/wren/status/42">1h</a>
+            <span data-engagement-action="like"><button aria-pressed="false" onclick="this.ariaPressed = 'true'">Like</button></span></article>
+            <input type="file" multiple data-testid="fileInput" onchange="got = this.files[0].name + this.files[0].size; note.dataset.testid = 'attachments'; send.disabled = false">
+            <div id="note"></div>
+            <button id="send" data-testid="tweetButton" disabled onclick="document.title = got">Tweet</button>
+            """)
+        #expect(try await page.act(["kind": "like", "id": "42", "on": true]) == "done")
+        let file = ["name": "a.jpg", "type": "image/jpeg", "data": Data("bird".utf8).base64EncodedString()]
+        #expect(try await page.act(["kind": "tweet", "files": [file]]) == "done")
+        try await wait { page.webView.title == "a.jpg4" }
+    }
 }

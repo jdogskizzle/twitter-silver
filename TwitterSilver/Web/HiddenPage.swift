@@ -31,8 +31,19 @@ final class HiddenPage: NSObject {
         }
     }
 
+    #if DEBUG
+    /// Stands in for the site in tests.
+    static var stub: ((URL) -> String)?
+    #endif
+
     func load(_ url: URL) {
         isWarm = false
+        #if DEBUG
+        if let stub = Self.stub {
+            webView.loadHTMLString(stub(url), baseURL: url)
+            return
+        }
+        #endif
         webView.load(URLRequest(url: url))
     }
 
@@ -66,7 +77,8 @@ final class HiddenPage: NSObject {
         _ = try? await webView.callAsyncJavaScript(
             """
             for (let attempt = 0; attempt < 60; attempt++) {
-              const tab = document.querySelectorAll('[role="tablist"] [role="tab"]')[index];
+              const tab = document.querySelector(`[role="tab"][data-pinned-timeline="${["for-you", "following"][index]}"]`)
+                ?? document.querySelectorAll('[role="tablist"] [role="tab"]')[index];
               if (tab) {
                 if (tab.getAttribute("aria-selected") !== "true") tab.click();
                 return;
@@ -75,6 +87,23 @@ final class HiddenPage: NSObject {
             }
             """,
             arguments: ["index": index], contentWorld: .defaultClient)
+    }
+
+    /// Presses the site's own buttons, as `Actions.js` describes.
+    func act(_ arguments: [String: Any]) async throws -> String {
+        let result = try await webView.callAsyncJavaScript(
+            Site.script("Actions"), arguments: ["request": arguments], contentWorld: .defaultClient)
+        return result as? String ?? "missing"
+    }
+
+    /// Asks the site where an account is based. `nil` if the page isn't ready to ask.
+    func about(_ handle: String) async -> (status: Int, reset: Double?, body: String)? {
+        let result = try? await webView.callAsyncJavaScript(
+            "return window.__silverAbout ? await window.__silverAbout(handle) : null;",
+            arguments: ["handle": handle], contentWorld: .page)
+        guard let result = result as? [String: Any], let status = result["status"] as? Int,
+              let body = result["body"] as? String else { return nil }
+        return (status, result["reset"] as? Double, body)
     }
 
     private func addressChanged() {
@@ -92,6 +121,10 @@ final class HiddenPage: NSObject {
             guard let operation = body["operation"] as? String, let url = body["url"] as? String,
                   let status = body["status"] as? Int, let text = body["body"] as? String else { return }
             isWarm = true
+            if operation == "Badges" {
+                if let counts = ResponseParser.badges(text) { Badges.shared.update(counts) }
+                return
+            }
             owner?.page(self, received: CapturedResponse(
                 operation: operation, url: url, status: status,
                 requestBody: body["requestBody"] as? String, body: text))

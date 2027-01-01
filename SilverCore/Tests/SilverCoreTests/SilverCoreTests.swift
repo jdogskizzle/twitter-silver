@@ -148,3 +148,115 @@ private func tweet(_ items: [FeedItem], _ index: Int) throws -> Tweet { try #req
         #expect(["wren_1", "", "sixteen_letters_", "naïve", "a b"].map(Destination.isHandle) == [true, false, false, false, false])
     }
 }
+
+@Suite struct FeatureTests {
+    @Test func viewerStateNoteAndSource() throws {
+        let tweet = try tweet(home(), 0)
+        #expect(tweet.isLiked && !tweet.isRetweeted && !tweet.isBookmarked)
+        #expect(tweet.source == "Twitter for iPhone")
+        #expect(tweet.note == [
+            .text("Wrens prefer coffee. "), .link(display: "example.com/wrens", url: URL(string: "https://example.com/wrens")!),
+        ])
+    }
+
+    @Test func activity() throws {
+        let page = try ResponseParser.timeline(Fixtures.activity)
+        #expect(page.items.count == 4 && page.hasMore)
+        guard case .activity(let first)? = page.items[0].entries.first,
+              case .activity(let third)? = page.items[2].entries.first else { Issue.record("wrong kind"); return }
+        #expect(first.message == "Harbour Heron and Finch & Co liked your Tweet")
+        #expect(first.kind == .like && first.users.count == 2 && first.tweet != nil && first.date != nil)
+        #expect(first.url?.absoluteString == "https://twitter.com/wren_example")
+        #expect(third.message == "Finch & Co Retweeted your Tweet")
+        #expect(page.items[3].entries.first?.tweet?.plainText == "Save me a cup")
+    }
+
+    @Test func namesKeepTheirWords() throws {
+        let text = Fixtures.activity.replacingOccurrences(of: "Harbour Heron", with: "Last Post")
+        guard case .activity(let item)? = try ResponseParser.timeline(text).items[1].entries.first else { Issue.record("wrong kind"); return }
+        #expect(item.message == "Last Post followed you")
+    }
+
+    @Test func trendsPeopleAndLists() throws {
+        let trends = try ResponseParser.timeline(Fixtures.explore).items
+        #expect(trends.count == 3)
+        #expect(trends.first?.entries == [.trend(Trend(
+            name: "#birdsong", context: "Trending in Nature", detail: "12.4K Tweets", url: FeedSource.search("#birdsong", .top).url))])
+        let people = try ResponseParser.timeline(Fixtures.people)
+        #expect(people.items.count == 2 && !people.hasMore)
+        let lists = try ResponseParser.timeline(Fixtures.lists).items
+        guard lists.count == 1, case .list(let list)? = lists[0].entries.first else { Issue.record("lists"); return }
+        #expect(list.name == "Songbirds" && list.isPrivate && list.members == 12)
+    }
+
+    @Test func outcomes() throws {
+        func answer(_ status: Int, _ body: String) -> CapturedResponse {
+            CapturedResponse(operation: "CreateTweet", url: "", status: status, body: body)
+        }
+        #expect(try ResponseParser.outcome(answer(200, #"{"data":{"create_tweet":{"tweet_results":{"result":{"rest_id":"9"}}}}}"#)) == "9")
+        #expect(try ResponseParser.outcome(answer(200, #"{"data":{"favorite_tweet":"Done"}}"#)) == nil)
+        #expect(throws: ResponseError.message("You can’t send this Tweet")) {
+            try ResponseParser.outcome(answer(200, #"{"errors":[{"message":"You can’t send this post"}]}"#))
+        }
+        #expect(throws: ResponseError.self) { try ResponseParser.outcome(answer(403, "")) }
+        #expect(ResponseParser.badges(#"{"ntab_unread_count":3,"dm_unread_count":1}"#)! == (3, 1))
+        #expect(ResponseParser.badges("{}") == nil)
+    }
+
+    @Test func countries() throws {
+        let country = try Country.parse(Fixtures.about("Germany", handle: "Wren"), handle: "wren")
+        #expect(country == Country(name: "Germany", isCertain: false))
+        #expect(throws: ResponseError.self) { try Country.parse(Fixtures.about("Germany", handle: "finch"), handle: "wren") }
+        let flags = ["Germany", "United States", "United Kingdom", "Türkiye", "South Korea", "Hong Kong", "Côte d’Ivoire",
+                     "West Asia", "North America", "Europe", "Africa", "Nowhere"]
+            .map { Country(name: $0, isCertain: true).flag }
+        #expect(flags == ["🇩🇪", "🇺🇸", "🇬🇧", "🇹🇷", "🇰🇷", "🇭🇰", "🇨🇮", "🌏", "🌎", "🌍", "🌍", "🌍"])
+    }
+
+    @Test func lengths() {
+        #expect(["", "hello", "see https://example.com/a/very/long/path ok", "日本", "👍", "👨‍👩‍👧", "café"].map(TweetLength.of) == [0, 5, 30, 4, 2, 2, 4])
+    }
+
+    @Test func moreSourcesAndLinks() {
+        func go(_ text: String) -> Destination? { Destination(URL(string: text)!) }
+        #expect(go("https://twitter.com/i/bookmarks") == .feed(.bookmarks, title: "Bookmarks"))
+        #expect(go("https://x.com/i/lists/77") == .feed(.list(id: "77"), title: "List"))
+        #expect(go("https://x.com/wren/followers") == .feed(.followers(handle: "wren"), title: "Followers"))
+        #expect(go("https://x.com/wren/status/42/retweets") == .feed(.retweeters(id: "42"), title: "Retweeted by"))
+        #expect(go("https://x.com/wren/status/42/photo/1") == .thread(id: "42"))
+        #expect(go("https://x.com/i/premium_sign_up") == nil)
+
+        let page = CapturedResponse(operation: CapturedResponse.embedded, url: "https://x.com/wren/status/42", status: 200, body: "")
+        #expect(FeedSource.thread(id: "42").accepts(page))
+        #expect(!FeedSource.thread(id: "2").accepts(page) && !FeedSource.home(.forYou).accepts(page))
+        let mentions = CapturedResponse(
+            operation: "NotificationsTimeline", url: "https://x.com/i/api/graphql/a/NotificationsTimeline?variables=%7B%22timeline_type%22%3A%22Mentions%22%7D",
+            status: 200, body: "")
+        #expect(FeedSource.activity(.mentions).accepts(mentions) && !FeedSource.activity(.all).accepts(mentions))
+    }
+
+    /// Accounts as the site has sent them since it dropped `legacy`.
+    @Test func accountWithoutLegacy() throws {
+        let user = try ResponseParser.profile("""
+            {"data":{"user":{"result":{"__typename":"User","rest_id":"101",
+            "core":{"name":"Wren","screen_name":"wren","created_at":"Tue Mar 21 20:50:14 +0000 2006"},
+            "avatar":{"image_url":"https://pbs.twimg.com/a_normal.jpg"},"banner":{"image_url":"https://pbs.twimg.com/profile_banners/101/5"},
+            "profile_bio":{"description":"Loud https://t.co/a","entities":{"description":{"urls":[{"url":"https://t.co/a","expanded_url":"https://example.com/","display_url":"example.com"}]}}},
+            "relationship_counts":{"followers":12,"following":3},"tweet_counts":{"tweets":40,"media_tweets":1},
+            "relationship_perspectives":{"following":true,"followed_by":true},"website":{"url":"https://example.com/nest"}}}}}
+            """)
+        #expect(user.bannerURL?.absoluteString == "https://pbs.twimg.com/profile_banners/101/5/1500x500")
+        #expect(user.followers == 12 && user.following == 3 && user.tweetCount == 40)
+        #expect(user.isFollowed && user.followsYou && user.joined != nil)
+        #expect(user.bio.last == .link(display: "example.com", url: URL(string: "https://example.com/")!))
+        #expect(user.website == .link(display: "example.com", url: URL(string: "https://example.com/nest")!))
+    }
+
+    @Test func profileTabs() {
+        func answer(_ operation: String) -> CapturedResponse { CapturedResponse(operation: operation, url: "", status: 200, body: "") }
+        #expect(FeedSource.profile(handle: "wren", .tweets).accepts(answer("UserOriginalsTimeline")))
+        #expect(FeedSource.profile(handle: "wren", .tweets).accepts(answer("UserTweets")))
+        #expect(FeedSource.profile(handle: "wren", .replies).accepts(answer("UserRepliesTimeline")))
+        #expect(!FeedSource.profile(handle: "wren", .tweets).accepts(answer("UserRepliesTimeline")))
+    }
+}

@@ -21,13 +21,28 @@ enum Demo {
 
     static func timeline(for source: FeedSource) -> TimelinePage {
         let text = switch source {
-        case .home, .search: Fixtures.home
+        case .home, .search, .bookmarks, .list, .community: Fixtures.home
+        case .explore: Fixtures.explore
+        case .activity: Fixtures.activity
+        case .lists: Fixtures.lists
+        case .followers, .following, .retweeters, .likers: Fixtures.people
         case .thread: Fixtures.thread
         case .profile: Fixtures.userTweets
         }
         var page = (try? ResponseParser.timeline(text)) ?? TimelinePage()
         page.hasMore = false
         return page
+    }
+
+    /// The tab to start on, given as `-tab activity`.
+    static var tab: String? { UserDefaults.standard.string(forKey: "tab") }
+
+    static func country(of handle: String) -> Country? {
+        switch handle {
+        case "wren_example": Country(name: "United Kingdom", isCertain: true)
+        case "harbourheron": Country(name: "Netherlands", isCertain: false)
+        default: Country(name: "West Asia", isCertain: true)
+        }
     }
 
     static var profile: User? { try? ResponseParser.profile(Fixtures.profile) }

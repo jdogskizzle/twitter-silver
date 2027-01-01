@@ -30,6 +30,16 @@ final class HiddenPagePool {
         return page
     }
 
+    /// A page with the site running in it, whoever has it.
+    var anyWarm: HiddenPage? { lent.last(where: \.isWarm) ?? spare.last(where: \.isWarm) }
+
+    /// Gives a page back without keeping it for reuse.
+    func discard(_ page: HiddenPage) {
+        lent.removeAll { $0 === page }
+        page.owner = nil
+        page.webView.removeFromSuperview()
+    }
+
     /// Marks a page as recently used, so that it's the last to be taken.
     func touch(_ page: HiddenPage) {
         guard let index = lent.firstIndex(where: { $0 === page }) else { return }

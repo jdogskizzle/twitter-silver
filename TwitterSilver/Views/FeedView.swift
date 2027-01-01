@@ -43,11 +43,21 @@ struct FeedView<Header: View>: View {
     }
 
     @ViewBuilder private var rows: some View {
+        if let problem = session.refreshProblem {
+            VStack(spacing: 2) {
+                Text("Couldn’t refresh").bold()
+                Text(problem).foregroundStyle(.secondary)
+            }
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+            .padding(10)
+            Divider()
+        }
         if session.feed.items.isEmpty {
             if session.profile?.isProtected == true {
                 Notice(title: "These Tweets are protected") { Image(systemName: "lock") }
             } else {
-                Notice(title: "No Tweets here yet") { Bird(size: 56) }
+                Notice(title: session.source.holdsTweets ? "No Tweets here yet" : "Nothing here yet") { Bird(size: 56) }
             }
         }
         ForEach(session.feed.items) { item in
@@ -60,13 +70,11 @@ struct FeedView<Header: View>: View {
                     Button("Couldn’t load more. Try again") { Task { await session.loadMore() } }
                 } else {
                     ProgressView()
-                        // The count restarts this when a page arrives and the end is still in view.
-                        .task(id: session.feed.items.count) { await session.loadMore() }
+                        // Restarts after a refresh, and when a page arrives and the end is still in view.
+                        .task(id: [session.generation, session.feed.items.count]) { await session.loadMore() }
                 }
             }
             .padding(.vertical, 24)
-        } else if session.moreFailed {
-            Text("Couldn’t refresh").font(.footnote).foregroundStyle(.secondary).padding()
         }
     }
 
@@ -99,8 +107,38 @@ private struct FeedItemView: View {
                     }
                 case .unavailable(_, let message):
                     UnavailableTweet(message: message).padding()
+                case .user(let user): UserRow(user: user)
+                case .trend(let trend): TrendRow(trend: trend)
+                case .list(let list): ListRow(list: list)
+                case .activity(let activity): ActivityRow(activity: activity)
                 }
             }
+        }
+    }
+}
+
+/// A feed that fills a screen of its own.
+struct FeedScreen: View {
+    let title: String
+    @StateObject private var session: FeedSession
+
+    init(_ source: FeedSource, title: String) {
+        self.title = title
+        _session = StateObject(wrappedValue: FeedSession(source))
+    }
+
+    var body: some View {
+        FeedView(session: session) { EmptyView() }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private extension FeedSource {
+    var holdsTweets: Bool {
+        switch self {
+        case .explore, .activity, .lists, .followers, .following, .retweeters, .likers, .search(_, .people): false
+        default: true
         }
     }
 }

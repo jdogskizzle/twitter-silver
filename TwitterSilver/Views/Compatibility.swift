@@ -1,5 +1,6 @@
 import SilverCore
 import SwiftUI
+import Translation
 import UIKit
 
 // Stand-ins for parts of SwiftUI that are newer than iOS 15.
@@ -85,6 +86,15 @@ extension View {
     @ViewBuilder func minimizesTabBar() -> some View {
         if #available(iOS 26, *) {
             tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+    }
+
+    /// Apple's own translation sheet.
+    @ViewBuilder func translates(_ text: String, isPresented: Binding<Bool>) -> some View {
+        if #available(iOS 17.4, *) {
+            translationPresentation(isPresented: isPresented, text: text)
         } else {
             self
         }

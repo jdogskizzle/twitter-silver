@@ -18,17 +18,23 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     @Published private(set) var isLoadingMore = false
     /// Set when the site didn't answer a request for more.
     @Published private(set) var moreFailed = false
+    /// Why a refresh failed, while the tweets from before it stay on screen.
+    @Published private(set) var refreshProblem: String?
 
     private var page: HiddenPage?
     private var replaceNext = true
     /// Increases with each load, so that answers to an earlier one are ignored.
-    private var generation = 0
+    @Published private(set) var generation = 0
     private var answers = 0
+    private var setbacks = 0
+    private var lastProblem: String?
     private let patience: TimeInterval
+    private let refreshPatience: TimeInterval
 
-    init(_ source: FeedSource, patience: TimeInterval = 25) {
+    init(_ source: FeedSource, patience: TimeInterval = 25, refreshPatience: TimeInterval = 10) {
         self.source = source
         self.patience = patience
+        self.refreshPatience = refreshPatience
     }
 
     deinit {
@@ -41,42 +47,56 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
         await load()
     }
 
-    /// Returns once the feed has loaded or failed.
+    /// Returns once the feed has loaded or failed. Tweets already on screen stay there until then.
     func load() async {
         #if DEBUG
         if Demo.isOn { return showDemo() }
         #endif
         generation += 1
         let current = generation
+        let isRefresh = !feed.items.isEmpty
         replaceNext = true
         moreFailed = false
         isLoadingMore = false
-        phase = feed.items.isEmpty ? .loading : .loaded
+        refreshProblem = nil
+        lastProblem = nil
+        phase = isRefresh ? .loaded : .loading
 
+        if await open(in: current, within: isRefresh ? refreshPatience : patience) { return }
+        // The page may be stuck. One more try with a new one, unless Twitter has said no.
+        if isRefresh, current == generation, lastProblem == nil, phase != .needsLogin {
+            if let page { HiddenPagePool.shared.discard(page) }
+            page = nil
+            if await open(in: current, within: refreshPatience) { return }
+        }
+
+        guard current == generation, phase != .needsLogin else { return }
+        // Until the next load, an answer can only be a late one to this refresh.
+        if isRefresh {
+            refreshProblem = lastProblem ?? "Twitter didn’t respond."
+        } else if profile != nil, lastProblem == nil {
+            phase = .loaded  // Protected or empty accounts have no timeline to fetch.
+        } else {
+            phase = .failed(lastProblem ?? "Twitter didn’t respond.")
+        }
+    }
+
+    /// Opens the feed's address and waits for its first tweets.
+    private func open(in current: Int, within limit: TimeInterval) async -> Bool {
         let isNewPage = page == nil
-        guard let page = await readyPage(), current == generation else { return }
+        guard let page = await readyPage(), current == generation else { return false }
         let before = answers
         if isNewPage, page.isWarm {
             await page.navigate(to: source.url)
             // The site may already have this in its own memory and fetch nothing. Then reload.
-            if await !answered(after: before, in: current, within: 6) {
-                guard current == generation else { return }
-                page.load(source.url)
-            }
-        } else {
-            page.load(source.url)
+            if await answered(after: before, in: current, within: 6) { return true }
+            guard current == generation, page === self.page, lastProblem == nil else { return false }
         }
+        page.load(source.url)
         if case .home(let tab) = source {
             Task { await page.selectTab(tab.rawValue) }
         }
-
-        if await !answered(after: before, in: current, within: patience), current == generation {
-            if profile != nil {
-                phase = .loaded  // Protected or empty accounts have no timeline to fetch.
-            } else if phase != .needsLogin {
-                phase = .failed("Twitter didn’t respond.")
-            }
-        }
+        return await answered(after: before, in: current, within: limit)
     }
 
     func loadMore() async {
@@ -125,10 +145,9 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     /// Waits until the timeline has been answered, or the load has failed or been replaced.
     private func answered(after count: Int, in current: Int, within limit: TimeInterval) async -> Bool {
         let deadline = Date() + limit
+        let before = setbacks
         while answers == count {
-            guard current == generation, page != nil, Date() < deadline else { return false }
-            if case .failed = phase { return false }
-            if phase == .needsLogin { return false }
+            guard current == generation, page != nil, Date() < deadline, setbacks == before else { return false }
             // Not cancelled with the view's task: a load that has started should finish.
             await Task.detached { try? await Task.sleep(nanoseconds: 50_000_000) }.value
         }
@@ -138,9 +157,12 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     // MARK: HiddenPageOwner
 
     func page(_ page: HiddenPage, received response: CapturedResponse) {
+        if response.isEmbedded { receiveEmbedded(page, response) }
         let isProfile = source.acceptsProfile(response)
         guard page === self.page, isProfile || source.accepts(response),
               source.matches(response, userID: profile?.id) else { return }
+        // A later page that was asked for before the refresh. It mustn't replace the feed.
+        if replaceNext, !isProfile, FeedSource.isContinuation(response) { return }
         let current = generation
 
         switch response.status {
@@ -162,19 +184,35 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
                 }
             }.value
             guard current == generation else { return }
+            // Pages hold other data besides the feed, which is no failure.
+            let isOptional = response.isEmbedded || response.operation == "ExplorePage"
             switch result {
             case .success(.profile(let user)):
                 profile = user
             case .success(.timeline(let timeline)):
                 if replaceNext { feed.replace(with: timeline) } else { feed.append(timeline) }
                 replaceNext = false
+                refreshProblem = nil
                 phase = .loaded
                 answers += 1
+            case .failure where isOptional:
+                break
             case .failure(.message(let message)):
                 fail(message)
             case .failure(.unreadable):
                 fail("Twitter sent something this app doesn’t understand. It may need an update.")
             }
+        }
+    }
+
+    /// In the site's new design an account comes written into its page.
+    private func receiveEmbedded(_ page: HiddenPage, _ response: CapturedResponse) {
+        guard page === self.page, case .profile(let handle, _) = source, source.accepts(response) else { return }
+        let current = generation
+        Task {
+            let user = await Task.detached { try? ResponseParser.profile(response.body) }.value
+            guard current == generation, let user, user.handle.lowercased() == handle.lowercased() else { return }
+            profile = user
         }
     }
 
@@ -191,18 +229,21 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     func pageNeedsLogin(_ page: HiddenPage) {
         guard page === self.page else { return }
         phase = .needsLogin
+        setbacks += 1
     }
 
     func pageWasTaken(_ page: HiddenPage) {
         guard page === self.page else { return }
         self.page = nil
         HiddenPagePool.shared.giveBack(page)
-        if phase == .loading { fail("The page was closed to free up memory.") }
+        if replaceNext { lastProblem = "The page was closed to free up memory." }
+        setbacks += 1
     }
 
-    /// Keeps tweets that are already on screen.
+    /// Ends whatever is waiting. That then decides what to show.
     private func fail(_ message: String) {
-        if feed.items.isEmpty { phase = .failed(message) } else { moreFailed = true }
+        lastProblem = message
+        setbacks += 1
     }
 
     #if DEBUG

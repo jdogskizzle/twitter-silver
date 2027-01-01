@@ -52,3 +52,5 @@ shot welcome
 shot home -demo
 shot tweet -demo -open https://twitter.com/wren_example/status/2005000000000000001
 shot profile -demo -open https://twitter.com/wren_example
+shot search -demo -tab search
+shot notifications -demo -tab activity

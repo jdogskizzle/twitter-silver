@@ -71,23 +71,72 @@ private struct WelcomeView: View {
 }
 
 private struct MainView: View {
-    @ObservedObject private var account = Account.shared
+    private enum Tab: String { case home, search, activity, messages }
+
+    @ObservedObject private var badges = Badges.shared
+    @ObservedObject private var presenter = Presenter.shared
+    @State private var tab: Tab = {
+        #if DEBUG
+        if let tab = Demo.tab.flatMap(Tab.init) { return tab }
+        #endif
+        return .home
+    }()
 
     var body: some View {
-        TabView {
-            Navigation { HomeView() }.tabItem { Label("Home", systemImage: "house") }
-            Navigation { SearchView() }.tabItem { Label("Search", systemImage: "magnifyingglass") }
-            if let handle {
-                Navigation { ProfileView(handle: handle) }.id(handle).tabItem { Label("Profile", systemImage: "person") }
-            }
+        TabView(selection: $tab) {
+            Navigation { HomeView() }
+                .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
+            Navigation { SearchView() }
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(Tab.search)
+            Navigation { ActivityView() }
+                .tabItem { Label("Notifications", systemImage: "bell") }.tag(Tab.activity)
+                .badge(badges.notifications)
+            MessagesView(isCurrent: tab == .messages)
+                .tabItem { Label("Messages", systemImage: "envelope") }.tag(Tab.messages)
+                .badge(badges.messages)
         }
         .minimizesTabBar()
+        .sheet(item: $presenter.sheet) { sheet in
+            switch sheet {
+            case .compose(let draft): ComposeView(draft: draft)
+            case .browser(let title, let url): BrowserView(title: title, url: url, closesAfterLogin: false)
+            }
+        }
+        .alert(
+            presenter.problem?.title ?? "", isPresented: Binding { presenter.problem != nil } set: { if !$0 { presenter.problem = nil } },
+            presenting: presenter.problem
+        ) { problem in
+            Button("Open on Twitter") { presenter.sheet = .browser(title: "Twitter", url: problem.page) }
+            Button("OK", role: .cancel) {}
+        } message: { problem in
+            Text(problem.message)
+        }
+    }
+}
+
+/// What to show over the whole app, set from wherever it's needed.
+@MainActor
+final class Presenter: ObservableObject {
+    static let shared = Presenter()
+
+    enum Sheet: Identifiable {
+        case compose(Draft)
+        case browser(title: String, url: URL)
+
+        var id: String {
+            switch self {
+            case .compose(let draft): draft.id.uuidString
+            case .browser(_, let url): url.absoluteString
+            }
+        }
     }
 
-    private var handle: String? {
-        #if DEBUG
-        if Demo.isOn { return Demo.profile?.handle }
-        #endif
-        return account.handle
+    struct Problem {
+        let title: String
+        let message: String
+        let page: URL
     }
+
+    @Published var sheet: Sheet?
+    @Published var problem: Problem?
 }
