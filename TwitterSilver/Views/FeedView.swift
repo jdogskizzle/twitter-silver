@@ -5,12 +5,27 @@ struct FeedView<Header: View>: View {
     @ObservedObject var session: FeedSession
     /// The tweet a thread was opened for, shown larger than the rest.
     var focus: String?
+    /// Scrolls to the top when this changes.
+    var topSignal = 0
     @ViewBuilder var header: Header
     @State private var showsBrowser = false
+    @ObservedObject private var filter = RegionFilter.shared
 
     var body: some View {
+        ScrollViewReader { scroll in
+            content.onChange(of: topSignal) { _ in withAnimation { scroll.scrollTo("top", anchor: .top) } }
+        }
+        .environment(\.feedSession, session)
+        .task(id: [session.generation, session.feed.items.count, filter.blocked.count]) {
+            guard !filter.blocked.isEmpty, session.source.isFiltered else { return }
+            await CountryBook.shared.lookUp(session.feed.items.flatMap(\.entries).compactMap(\.tweet).flatMap(\.voices))
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                Color.clear.frame(height: 0).id("top")
                 header
                 if #unavailable(iOS 16) {
                     // Pulling to refresh only works on lists there.
@@ -60,8 +75,10 @@ struct FeedView<Header: View>: View {
                 Notice(title: session.source.holdsTweets ? "No Tweets here yet" : "Nothing here yet") { Bird(size: 56) }
             }
         }
-        ForEach(session.feed.items) { item in
-            FeedItemView(item: item, focus: focus)
+        ForEach(filter.apply(to: session.feed.items, of: session.source, keeping: focus)) { item in
+            FeedItemView(
+                item: item, focus: focus,
+                waits: filter.waits && !filter.blocked.isEmpty && session.source.isFiltered)
             Divider()
         }
         if session.feed.hasMore {
@@ -91,6 +108,7 @@ struct FeedView<Header: View>: View {
 private struct FeedItemView: View {
     let item: FeedItem
     let focus: String?
+    let waits: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -103,7 +121,8 @@ private struct FeedItemView: View {
                     if tweet.id == focus {
                         FocusedTweetView(tweet: tweet)
                     } else {
-                        TweetRow(tweet: tweet, continues: index < item.entries.count - 1)
+                        let row = TweetRow(tweet: tweet, continues: index < item.entries.count - 1)
+                        if waits { CoveredTweet(tweet: tweet) { row } } else { row }
                     }
                 case .unavailable(_, let message):
                     UnavailableTweet(message: message).padding()
@@ -112,6 +131,33 @@ private struct FeedItemView: View {
                 case .list(let list): ListRow(list: list)
                 case .activity(let activity): ActivityRow(activity: activity)
                 }
+            }
+        }
+    }
+}
+
+/// Holds a tweet back until it's known where its author is based.
+private struct CoveredTweet<Content: View>: View {
+    let tweet: Tweet
+    @ViewBuilder var content: Content
+    @State private var isShown = false
+    @State private var gaveUp = false
+
+    var body: some View {
+        if isShown || tweet.voices.allSatisfy({ CountryBook.shared.knows($0) }) {
+            content
+        } else {
+            HStack {
+                Text(gaveUp ? "Couldn’t check where this is from" : "Checking where this is from…").foregroundStyle(.secondary)
+                Spacer()
+                Button("Show") { isShown = true }
+            }
+            .font(.footnote)
+            .padding(14)
+            .task {
+                for handle in tweet.voices { _ = await CountryBook.shared.country(of: handle) }
+                if Task.isCancelled { return }
+                if tweet.voices.allSatisfy({ CountryBook.shared.knows($0) }) { isShown = true } else { gaveUp = true }
             }
         }
     }

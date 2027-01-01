@@ -17,6 +17,7 @@ final class HiddenPage: NSObject {
     weak var owner: (any HiddenPageOwner)?
     /// Whether the site is up, so that moving elsewhere needs no full page load.
     private(set) var isWarm = false
+    private let account = Account.shared.currentID
     private var addressObservation: NSKeyValueObservation?
 
     init(configuration: WKWebViewConfiguration, messages: MessageRelay) {
@@ -114,7 +115,8 @@ final class HiddenPage: NSObject {
     }
 
     fileprivate func receive(_ message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, Site.isSite(message.frameInfo.securityOrigin.host),
+        // A page of an account that was just left may still have something to say.
+        guard account == Account.shared.currentID, message.frameInfo.isMainFrame, Site.isSite(message.frameInfo.securityOrigin.host),
               let body = message.body as? [String: Any] else { return }
         switch body["kind"] as? String {
         case "response":
@@ -130,7 +132,7 @@ final class HiddenPage: NSObject {
                 requestBody: body["requestBody"] as? String, body: text))
         case "viewer":
             if let handle = body["handle"] as? String, Destination.isHandle(handle) {
-                Account.shared.handle = handle
+                Account.shared.note(handle: handle)
             }
         default:
             break

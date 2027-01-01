@@ -50,10 +50,12 @@ final class Interactions: ObservableObject {
     }
 
     func toggle(_ kind: Kind, _ tweet: Tweet) {
+        Haptics.tap()
         change(kind, id: tweet.id, to: !isOn(kind, tweet), page: FeedSource.thread(id: tweet.id).url)
     }
 
     func toggleFollow(_ user: User) {
+        Haptics.tap()
         change(.follow, id: user.id, to: !isFollowing(user), page: FeedSource.profile(handle: user.handle, .tweets).url)
     }
 
@@ -86,7 +88,8 @@ final class Interactions: ObservableObject {
             } catch {
                 guard taps[key] == tap else { return }
                 changes[key] = before
-                Presenter.shared.problem = .init(title: title(kind, isOn), message: error.localizedDescription, page: page)
+                Haptics.failed()
+                Presenter.shared.report(.init(title: title(kind, isOn), message: error.localizedDescription, page: page))
             }
         }
     }

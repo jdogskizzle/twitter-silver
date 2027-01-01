@@ -13,7 +13,7 @@ struct RootView: View {
             switch state {
             case .checking: Bird(size: 72)
             case .loggedOut: WelcomeView()
-            case .loggedIn: MainView()
+            case .loggedIn: MainView().id(account.currentID)
             }
         }
         .task { await account.start() }
@@ -41,12 +41,13 @@ struct Bird: View {
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
-            .foregroundStyle(.twitterBlue)
+            .foregroundStyle(.tint)
             .accessibilityLabel("Twitter")
     }
 }
 
 private struct WelcomeView: View {
+    @ObservedObject private var account = Account.shared
     @State private var showsLogin = false
 
     var body: some View {
@@ -63,6 +64,13 @@ private struct WelcomeView: View {
             Text("You log in on Twitter’s own page. Your password goes only to Twitter, and your session stays on this device.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            if let other = account.slots.first(where: { $0.id != account.currentID }) {
+                Button("Back to \(other.handle.map { "@" + $0 } ?? "the other account")") {
+                    // One that was never logged in to is only an empty place, so it goes.
+                    Task { if account.handle == nil { await account.logOut() } else { await account.use(other.id) } }
+                }
+                    .frame(maxWidth: .infinity)
+            }
         }
         .padding(28)
         .frame(maxWidth: 500)
@@ -83,7 +91,7 @@ private struct MainView: View {
     }()
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: Binding { tab } set: { if $0 == tab, $0 == .home { presenter.homeTaps += 1 } else { tab = $0 } }) {
             Navigation { HomeView() }
                 .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             Navigation { SearchView() }
@@ -139,4 +147,25 @@ final class Presenter: ObservableObject {
 
     @Published var sheet: Sheet?
     @Published var problem: Problem?
+    /// Counts taps on the Home tab while it's open, which mean "back to the top".
+    @Published var homeTaps = 0
+    /// Closes the full screen video, if one is open. Nothing else can be shown until it has gone.
+    var closeCover: (() -> Void)?
+
+    func show(_ sheet: Sheet) {
+        afterCover { self.sheet = sheet }
+    }
+
+    func report(_ problem: Problem) {
+        afterCover { self.problem = problem }
+    }
+
+    private func afterCover(_ work: @escaping @MainActor () -> Void) {
+        guard let closeCover else { return work() }
+        closeCover()
+        Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            work()
+        }
+    }
 }

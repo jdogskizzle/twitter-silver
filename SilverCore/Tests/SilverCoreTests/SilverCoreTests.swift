@@ -259,4 +259,35 @@ private func tweet(_ items: [FeedItem], _ index: Int) throws -> Tweet { try #req
         #expect(FeedSource.profile(handle: "wren", .replies).accepts(answer("UserRepliesTimeline")))
         #expect(!FeedSource.profile(handle: "wren", .tweets).accepts(answer("UserRepliesTimeline")))
     }
+
+    @Test func regionsHaveOneIdentity() {
+        func id(_ name: String) -> String { Country(name: name, isCertain: true).id }
+        #expect(id("India") == "IN" && id("Türkiye") == id("Turkey") && id("South Asia") == "south asia")
+        #expect(Country.countries.count > 200 && Country.countries.contains { $0.id == "IN" })
+        #expect(Set((Country.countries + Country.regions).map(\.id)).count == Country.countries.count + Country.regions.count)
+    }
+
+    @Test func hidingAccounts() throws {
+        let items = try ResponseParser.timeline(Fixtures.home).items
+        #expect(items.compactMap { $0.without([]) } == items)
+        let left = items.compactMap { $0.without(["harbourheron"]) }
+        #expect(left.count < items.count && !left.isEmpty)
+        #expect(!left.flatMap(\.entries).compactMap(\.tweet).flatMap(\.voices).contains("harbourheron"))
+        let focus = try #require(items[0].entries[0].tweet)
+        #expect(items[0].without(Set(focus.voices)) == nil)
+        #expect(items[0].without(Set(focus.voices), keeping: focus.id)?.entries.first?.tweet == focus)
+    }
+
+    @Test func videosFollowOneAnother() throws {
+        let items = try ResponseParser.timeline(Fixtures.home).items
+        var tweet = try #require(items.flatMap(\.entries).compactMap(\.tweet).first { $0.media.contains { $0.kind != .photo } })
+        let first = Clip(tweet: tweet, media: try #require(tweet.media.first { $0.kind != .photo }))
+        #expect(Clip.queue(from: first, in: items).first == first)
+        tweet.id = "9"
+        let second = Clip(tweet: tweet, media: first.media)
+        let more = items + [FeedItem(entries: [.tweet(tweet)])]
+        #expect(Clip.queue(from: first, in: more) == [first, second])
+        #expect(Clip.queue(from: second, in: more) == [second])
+        #expect(Clip.queue(from: second, in: items) == [second])
+    }
 }

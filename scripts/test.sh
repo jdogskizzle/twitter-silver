@@ -54,3 +54,4 @@ shot tweet -demo -open https://twitter.com/wren_example/status/20050000000000000
 shot profile -demo -open https://twitter.com/wren_example
 shot search -demo -tab search
 shot notifications -demo -tab activity
+shot purple -demo -highlight purple

@@ -68,8 +68,10 @@ final class SiteActions: HiddenPageOwner {
 
     private func inTurn(_ work: @escaping @MainActor () async throws -> String?) async throws -> String? {
         let before = previous
+        let account = Account.shared.currentID
         let task = Task { @MainActor () async throws -> String? in
             await before?.value
+            guard account == Account.shared.currentID else { throw Problem("You changed accounts before this was done.") }
             return try await work()
         }
         previous = Task { _ = try? await task.value }

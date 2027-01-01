@@ -13,7 +13,7 @@ enum Site {
     @MainActor
     static func configuration() -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = Account.shared.store
         // Web views leave this part out, and the site then treats them as an unsupported browser.
         configuration.applicationNameForUserAgent = "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1"
         configuration.allowsInlineMediaPlayback = true

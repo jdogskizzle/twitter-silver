@@ -36,6 +36,22 @@ public struct Country: Codable, Hashable, Sendable {
         return "🌍"
     }
 
+    /// The same for every spelling of a country: its code, or the name of a region.
+    public var id: String { Self.codes[Self.key(name)] ?? Self.key(name) }
+
+    /// Every country, and the regions that some accounts show in place of one.
+    public static let countries: [Country] = {
+        let english = Locale(identifier: "en_US")
+        return NSLocale.isoCountryCodes.filter { $0.count == 2 }
+            .compactMap { english.localizedString(forRegionCode: $0) }
+            .map { Country(name: $0, isCertain: true) }
+            .sorted { $0.name < $1.name }
+    }()
+    public static let regions = [
+        "Africa", "Australasia", "Central Asia", "East Asia", "East Asia & Pacific", "Europe", "North Africa",
+        "North America", "South America", "South Asia", "Southeast Asia", "West Asia",
+    ].map { Country(name: $0, isCertain: true) }
+
     private static func key(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
             .replacingOccurrences(of: "&", with: "and")

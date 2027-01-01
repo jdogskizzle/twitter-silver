@@ -39,13 +39,13 @@ struct ProfileView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button(isOwn ? "Tweet" : "Tweet to @\(handle)", systemImage: "square.and.pencil") {
-                        Presenter.shared.sheet = .compose(Draft(text: isOwn ? "" : "@\(handle) "))
+                        Presenter.shared.show(.compose(Draft(text: isOwn ? "" : "@\(handle) ")))
                     }
                     ShareButton(url: address) { Label("Share", systemImage: "square.and.arrow.up") }
                     Button("Lists", systemImage: "list.bullet.rectangle") { openURL(address.appendingPathComponent("lists")) }
                     Button(isOwn ? "Edit profile…" : "Message, mute, block or report…", systemImage: isOwn ? "pencil" : "flag") {
-                        Presenter.shared.sheet = .browser(
-                            title: "@" + handle, url: FeedSource.profile(handle: handle, .tweets).url)
+                        Presenter.shared.show(.browser(
+                            title: "@" + handle, url: FeedSource.profile(handle: handle, .tweets).url))
                     }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
@@ -81,7 +81,7 @@ private struct ProfileHeader: View {
             Color.clear
                 .aspectRatio(3, contentMode: .fit)
                 .overlay {
-                    if let banner = user.bannerURL { RemoteImage(url: banner) } else { Color.twitterBlue }
+                    if let banner = user.bannerURL { RemoteImage(url: banner) } else { Rectangle().fill(.tint) }
                 }
                 .clipped()
             VStack(alignment: .leading, spacing: 10) {

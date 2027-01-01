@@ -34,8 +34,9 @@ public enum Format {
         default:
             let calendar = Calendar.current
             let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-            let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
-            return date.formatted(sameYear ? style : style.year())
+            // Short, as it shares a line with the name.
+            return date.formatted(sameYear
+                ? .dateTime.month(.abbreviated).day() : .dateTime.month(.defaultDigits).day().year(.twoDigits))
         }
     }
 }

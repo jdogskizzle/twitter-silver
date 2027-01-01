@@ -100,7 +100,7 @@ struct ListRow: View {
                     .font(.title2)
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(.twitterBlue, in: .rect(cornerRadius: 10))
+                    .background(.tint, in: .rect(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(list.name).font(.headline)
@@ -163,7 +163,7 @@ struct ActivityRow: View {
         switch activity.kind {
         case .like: Image(systemName: "heart.fill").foregroundStyle(.pink).accessibilityLabel("Likes")
         case .retweet: Image(systemName: "arrow.2.squarepath").foregroundStyle(.green).accessibilityLabel("Retweets")
-        case .follow: Image(systemName: "person.fill").foregroundStyle(.twitterBlue).accessibilityLabel("Followers")
+        case .follow: Image(systemName: "person.fill").foregroundStyle(.tint).accessibilityLabel("Followers")
         case .other: Bird(size: 24)
         }
     }

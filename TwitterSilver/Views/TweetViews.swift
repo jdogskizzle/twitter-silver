@@ -92,25 +92,36 @@ private struct FlowingCounts: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let shown = counts.filter { $0.value > 0 }
         if #available(iOS 16, *) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) { ForEach(shown, id: \.label, content: label) }
-                VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.label, content: label) }
+                row(spacing: 16).font(.subheadline)
+                row(spacing: 10).font(.footnote)
+                scrolling
             }
         } else {
-            VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.label, content: label) }
+            scrolling
         }
+    }
+
+    /// For large text, which doesn't fit on one line.
+    private var scrolling: some View {
+        ScrollView(.horizontal, showsIndicators: false) { row(spacing: 16).font(.subheadline) }
+    }
+
+    private func row(spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            ForEach(counts.filter { $0.value > 0 }, id: \.label, content: label)
+        }
+        .fixedSize()
     }
 
     private func label(_ count: Count) -> some View {
         Button { if let url = count.url { openURL(url) } } label: {
             Text("\(Text(Format.count(count.value)).bold()) \(Text(count.label).foregroundColor(.secondary))")
-                .font(.subheadline)
                 .lineLimit(1)
         }
         .buttonStyle(.plain)
-        .disabled(count.url == nil)
+        .allowsHitTesting(count.url != nil)
     }
 }
 
@@ -126,7 +137,7 @@ struct TweetContent: View {
             if !tweet.text.isEmpty {
                 RunsText(runs: tweet.text, font: font, isSelectable: isSelectable)
             }
-            if !tweet.media.isEmpty { MediaGrid(media: tweet.media) }
+            if !tweet.media.isEmpty { MediaGrid(tweet: tweet) }
             if let poll = tweet.poll { PollView(poll: poll, page: tweet.url) }
             if showsQuote, let quote = tweet.quote {
                 QuoteView(quote: quote)
@@ -229,11 +240,12 @@ struct TweetNote: View {
     }
 }
 
-private struct TweetActions: View {
+struct TweetActions: View {
     let tweet: Tweet
     var showsCounts = true
     @ObservedObject private var interactions = Interactions.shared
     @State private var asksHowToRetweet = false
+    @AppStorage(Highlight.setting) private var highlight = Highlight.blue
 
     var body: some View {
         let isRetweeted = interactions.isOn(.retweet, tweet)
@@ -241,7 +253,7 @@ private struct TweetActions: View {
         let isBookmarked = interactions.isOn(.bookmark, tweet)
         HStack(spacing: 0) {
             button("Reply", "bubble.left", count: tweet.replies) {
-                Presenter.shared.sheet = .compose(Draft(replyingTo: tweet))
+                Presenter.shared.show(.compose(Draft(replyingTo: tweet)))
             }
             button(
                 isRetweeted ? "Undo Retweet" : "Retweet", "arrow.2.squarepath",
@@ -249,7 +261,7 @@ private struct TweetActions: View {
             ) { asksHowToRetweet = true }
             .confirmationDialog("Retweet", isPresented: $asksHowToRetweet) {
                 Button(isRetweeted ? "Undo Retweet" : "Retweet") { interactions.toggle(.retweet, tweet) }
-                Button("Quote Tweet") { Presenter.shared.sheet = .compose(Draft(quoting: tweet)) }
+                Button("Quote Tweet") { Presenter.shared.show(.compose(Draft(quoting: tweet))) }
             }
             button(
                 isLiked ? "Unlike" : "Like", isLiked ? "heart.fill" : "heart",
@@ -262,7 +274,7 @@ private struct TweetActions: View {
             }
             button(
                 isBookmarked ? "Remove bookmark" : "Bookmark", isBookmarked ? "bookmark.fill" : "bookmark",
-                color: isBookmarked ? .twitterBlue : nil
+                color: isBookmarked ? highlight.color : nil
             ) { interactions.toggle(.bookmark, tweet) }
             .frame(maxWidth: showsCounts ? 36 : nil)
             ShareButton(url: tweet.url) { Image(systemName: "square.and.arrow.up").padding(.vertical, 6) }
@@ -294,7 +306,7 @@ private struct TweetActions: View {
     }
 }
 
-private struct TweetMenu: View {
+struct TweetMenu: View {
     let tweet: Tweet
     @ObservedObject private var account = Account.shared
     @State private var translates = false
@@ -320,7 +332,7 @@ private struct TweetMenu: View {
 
     /// These stay on the site, which asks the right questions for each.
     private func open(_ title: String) {
-        Presenter.shared.sheet = .browser(title: title, url: FeedSource.thread(id: tweet.id).url)
+        Presenter.shared.show(.browser(title: title, url: FeedSource.thread(id: tweet.id).url))
     }
 }
 
@@ -400,7 +412,7 @@ private struct PollView: View {
                 .background(alignment: .leading) {
                     GeometryReader { space in
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(leads ? AnyShapeStyle(.twitterBlue.opacity(0.3)) : AnyShapeStyle(.quaternary))
+                            .fill(leads ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(.quaternary))
                             .frame(width: max(6, space.size.width * share))
                     }
                 }
@@ -409,7 +421,7 @@ private struct PollView: View {
                 Text("\(Format.count(poll.totalVotes)) votes\(poll.isFinal ? " · Final results" : "")")
                     .foregroundStyle(.secondary)
                 if !poll.isFinal {
-                    Button("Vote") { Presenter.shared.sheet = .browser(title: "Vote", url: page) }
+                    Button("Vote") { Presenter.shared.show(.browser(title: "Vote", url: page)) }
                 }
             }
             .font(.footnote)

@@ -36,6 +36,9 @@ struct ComposeView: View {
         SimpleNavigation {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if let handle = Account.shared.handle, Account.shared.slots.count > 1 {
+                        Text("Tweeting as @\(handle)").font(.footnote).foregroundStyle(.secondary)
+                    }
                     if let tweet = draft.replyingTo {
                         Text("Replying to @\(tweet.author.handle)").foregroundStyle(.secondary)
                         quoted(tweet)
@@ -197,6 +200,7 @@ struct ComposeView: View {
                 if texts.count == 1 { break }
                 texts.removeFirst()
             }
+            Haptics.sent()
             dismiss()
         } catch let error as SiteActions.Problem where error.isUncertain {
             problem = "\(error.localizedDescription) It may have been sent anyway, so look at your profile before trying again."

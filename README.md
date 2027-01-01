@@ -11,6 +11,9 @@ app shows the data that page fetches for itself, without ads.
   presses the site's own button in the hidden page, once for each tap. If it can't, it offers the site's page.
 - **On Twitter's own pages, inside the app:** messages, polls, scheduling, deleting, muting, blocking, reporting
   and editing your profile.
+- **Accounts:** several at once on iOS 17 or later, each in a browser store of its own.
+- **Blocked regions** keep accounts based in chosen countries off the timelines, as far as Twitter's limit on
+  looking them up allows.
 - **Country flags** next to names, from Twitter's "About this account". This is the one thing the app asks for
   itself: once for each account you see, kept for 30 days. Settings can turn it off.
 

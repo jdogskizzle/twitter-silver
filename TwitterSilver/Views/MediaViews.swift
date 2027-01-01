@@ -54,10 +54,12 @@ private enum ImageLoader {
 }
 
 struct MediaGrid: View {
-    let media: [Media]
+    let tweet: Tweet
     @State private var opened: Opened?
+    @Environment(\.feedSession) private var session
 
     private struct Opened: Identifiable { let id: Int }
+    private var media: [Media] { tweet.media }
 
     var body: some View {
         Group {
@@ -76,7 +78,13 @@ struct MediaGrid: View {
             }
         }
         .outlined()
-        .fullScreenCover(item: $opened) { MediaViewer(media: media, index: $0.id) }
+        .fullScreenCover(item: $opened) { opened in
+            if media[opened.id].kind == .photo {
+                MediaViewer(media: media, index: opened.id)
+            } else {
+                ReelView(first: Clip(tweet: tweet, media: media[opened.id]), session: session)
+            }
+        }
     }
 
     /// Three items go one on the left and two on the right; four go in rows.
@@ -89,17 +97,8 @@ struct MediaGrid: View {
         return Button { opened = Opened(id: index) } label: {
             Color.clear
                 .overlay { RemoteImage(url: item.previewURL) }
+                .overlay { if item.kind != .photo { InlineVideo(media: item).allowsHitTesting(false) } }
                 .clipped()
-                .overlay {
-                    if item.kind != .photo {
-                        Image(systemName: "play.fill")
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                            .padding(16)
-                            .background(.twitterBlue, in: .circle)
-                            .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
-                    }
-                }
                 .overlay(alignment: .bottomLeading) {
                     if let label = label(item) {
                         Text(label)
@@ -115,13 +114,17 @@ struct MediaGrid: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.altText ?? (item.kind == .photo ? "Image" : "Video"))
+        .overlay(alignment: .bottomTrailing) {
+            if case .video(let url) = item.kind { MuteButton(url: url) }
+        }
     }
 
     private func label(_ item: Media) -> String? {
         switch item.kind {
         case .photo: item.altText == nil ? nil : "ALT"
         case .gif: "GIF"
-        case .video: item.duration.map(Format.duration)
+        // The video itself shows how much is left.
+        case .video: nil
         }
     }
 }
@@ -231,6 +234,7 @@ private struct Player: View {
                 } else {
                     player.insert(item, after: nil)
                 }
+                player.isMuted = true
                 if isCurrent { player.play() }
             }
             .onChange(of: isCurrent) { isCurrent in isCurrent ? player.play() : player.pause() }

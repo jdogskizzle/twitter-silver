@@ -26,6 +26,22 @@ final class CountryBook {
         entries = saved.filter { $0.value.date > Date() - lifetime }
     }
 
+    func knows(_ handle: String) -> Bool { entries[handle.lowercased()] != nil }
+
+    /// The accounts known to be based in any of these places.
+    func handles(in places: Set<String>) -> Set<String> {
+        Set(entries.filter { $0.value.country.map { places.contains($0.id) } == true }.keys)
+    }
+
+    /// Finds out about a whole feed's accounts ahead of their being shown, waiting out Twitter's limit if need be.
+    func lookUp(_ handles: [String]) async {
+        for handle in handles where !knows(handle) {
+            while !Task.isCancelled, pausedUntil > Date() { await pause(5) }
+            if Task.isCancelled { return }
+            _ = await country(of: handle)
+        }
+    }
+
     func known(_ handle: String) -> Country? { entries[handle.lowercased()]?.country }
 
     /// Waits for its turn. Stops waiting when the row that wanted it leaves the screen.
@@ -65,7 +81,9 @@ final class CountryBook {
         }
         do throws(ResponseError) {
             guard answer.status == 200 else { throw .unreadable }
-            entries[key] = Entry(country: try Country.parse(answer.body, handle: handle), date: Date())
+            let country = try Country.parse(answer.body, handle: handle)
+            entries[key] = Entry(country: country, date: Date())
+            RegionFilter.shared.learned(country, of: key)
             save()
         } catch {
             failed.insert(key)
