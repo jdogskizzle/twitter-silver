@@ -39,13 +39,39 @@ extension EnvironmentValues {
 
 // MARK: Playing
 
-/// Plays one video over and over. Sound is always off to begin with.
+/// Whether videos start over by themselves. GIFs always do.
+enum VideoLoops {
+    static let inFeed = "loopsInFeed"
+    static let inFullScreen = "loopsInFullScreen"
+
+    static func applies(to media: Media, _ setting: String) -> Bool {
+        if case .gif = media.kind { return true }
+        return UserDefaults.standard.bool(forKey: setting)
+    }
+}
+
+/// Shown over a video that has come to its end.
+struct WatchAgain: View {
+    var body: some View {
+        Label("Watch again", systemImage: "arrow.counterclockwise")
+            .font(.subheadline.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.black.opacity(0.7), in: .capsule)
+    }
+}
+
+/// Plays one video. Sound is always off to begin with.
 @MainActor
 final class Playback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var time = 0.0
     @Published private(set) var duration = 0.0
     @Published private(set) var isPlaying = false
+    /// It reached its end and stays there. Playing starts it over.
+    @Published private(set) var hasEnded = false
+    private var loops = false
     @Published var isMuted = true {
         didSet {
             guard isMuted != oldValue else { return }
@@ -55,7 +81,8 @@ final class Playback: ObservableObject {
     }
     private var events: [AnyCancellable] = []
 
-    func play(_ url: URL, from start: Double = 0) {
+    func play(_ url: URL, from start: Double = 0, loops: Bool = false) {
+        self.loops = loops
         if player == nil {
             let item = AVPlayerItem(url: url)
             let player = AVPlayer(playerItem: item)
@@ -66,7 +93,7 @@ final class Playback: ObservableObject {
                 Timer.publish(every: 0.25, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.tick() },
                 NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: item)
                     .receive(on: DispatchQueue.main)
-                    .sink { [weak self] _ in self?.seek(to: 0) },
+                    .sink { [weak self] _ in self?.reachedEnd() },
                 // iOS stops videos when the app is put away.
                 NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
                     .receive(on: DispatchQueue.main)
@@ -74,9 +101,19 @@ final class Playback: ObservableObject {
             ]
             self.player = player
         }
+        if hasEnded { seek(to: 0) }
         isPlaying = true
         player?.play()
     }
+
+    func reachedEnd() {
+        if loops { return seek(to: 0) }
+        pause()
+        hasEnded = true
+    }
+
+    /// Where to go on from next time.
+    var place: Double { hasEnded ? 0 : time }
 
     func pause() {
         isPlaying = false
@@ -84,12 +121,14 @@ final class Playback: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        hasEnded = false
         time = seconds
         player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func stop() {
         pause()
+        hasEnded = false
         isMuted = true
         events = []
         player = nil
@@ -153,7 +192,9 @@ struct InlineVideo: View {
                 .overlay { if let player = playback.player { PlayerSurface(player: player, gravity: .resizeAspectFill) } }
                 .clipped()
                 .overlay {
-                    if !playback.isPlaying {
+                    if playback.hasEnded {
+                        WatchAgain()
+                    } else if !playback.isPlaying {
                         Image(systemName: "play.fill")
                             .font(.title2)
                             .foregroundStyle(.white)
@@ -166,7 +207,7 @@ struct InlineVideo: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(media.altText ?? (isVideo ? "Video" : "GIF"))
-        .accessibilityHint(playback.isPlaying ? "Pauses" : "Plays")
+        .accessibilityHint(playback.isPlaying ? "Pauses" : playback.hasEnded ? "Plays again" : "Plays")
         .overlay(alignment: .bottomLeading) {
             if !isVideo {
                 MediaLabel(text: "GIF").allowsHitTesting(false)
@@ -210,13 +251,13 @@ struct InlineVideo: View {
             playback.pause()
         } else {
             stage.start(id)
-            playback.play(url, from: stage.positions[url] ?? 0)
+            playback.play(url, from: stage.positions[url] ?? 0, loops: VideoLoops.applies(to: media, VideoLoops.inFeed))
         }
     }
 
     private func stop() {
         guard let url = media.videoURL, playback.player != nil else { return }
-        stage.remember(url, at: playback.time)
+        stage.remember(url, at: playback.place)
         playback.stop()
     }
 
@@ -558,7 +599,9 @@ private struct ReelPage: View {
         ZStack {
             RemoteImage(url: clip.media.previewURL, contentMode: .fit)
             if let player = playback.player { PlayerSurface(player: player, gravity: .resizeAspect) }
-            if playback.player != nil, !playback.isPlaying {
+            if playback.hasEnded {
+                WatchAgain()
+            } else if playback.player != nil, !playback.isPlaying {
                 Image(systemName: "play.fill").font(.system(size: 54)).foregroundStyle(.white.opacity(0.85))
             }
         }
@@ -566,7 +609,7 @@ private struct ReelPage: View {
         .background(.black)
         .contentShape(.rect)
         .onTapGesture { toggle() }
-        .accessibilityAction(named: playback.isPlaying ? "Pause" : "Play") { toggle() }
+        .accessibilityAction(named: playback.isPlaying ? "Pause" : playback.hasEnded ? "Watch again" : "Play") { toggle() }
         .ignoresSafeArea()
         .overlay(alignment: .bottom) { details }
         .onAppear { update(reel.index == index) }
@@ -614,9 +657,11 @@ private struct ReelPage: View {
         guard let url else { return }
         if isCurrent {
             playback.isMuted = reel.isMuted
-            playback.play(url, from: VideoStage.shared.positions[url] ?? 0)
+            playback.play(
+                url, from: VideoStage.shared.positions[url] ?? 0,
+                loops: VideoLoops.applies(to: clip.media, VideoLoops.inFullScreen))
         } else if playback.player != nil {
-            VideoStage.shared.remember(url, at: playback.time)
+            VideoStage.shared.remember(url, at: playback.place)
             playback.stop()
         }
     }

@@ -143,7 +143,7 @@ private struct MediaViewer: View {
                     Group {
                         switch item.kind {
                         case .photo: ZoomableImage(url: item.largeURL, label: item.altText)
-                        case .video(let url): Player(url: url, loops: false, isCurrent: offset == index)
+                        case .video(let url): Player(url: url, loops: VideoLoops.applies(to: item, VideoLoops.inFullScreen), isCurrent: offset == index)
                         case .gif(let url): Player(url: url, loops: true, isCurrent: offset == index)
                         }
                     }
@@ -216,6 +216,7 @@ private struct Player: View {
     let isCurrent: Bool
     @State private var player: AVQueuePlayer
     @State private var looper: AVPlayerLooper?
+    @State private var hasEnded = false
     private let url: URL
     private let loops: Bool
 
@@ -228,12 +229,27 @@ private struct Player: View {
 
     var body: some View {
         VideoPlayer(player: player)
+            .overlay {
+                if hasEnded {
+                    Button {
+                        player.seek(to: .zero)
+                        player.play()
+                    } label: { WatchAgain() }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime).receive(on: DispatchQueue.main)) {
+                if !loops, $0.object as? AVPlayerItem === player.currentItem { hasEnded = true }
+            }
+            // Also when its own controls start it again.
+            .onReceive(player.publisher(for: \.rate).receive(on: DispatchQueue.main)) { if $0 > 0 { hasEnded = false } }
             .onAppear {
                 guard player.items().isEmpty, looper == nil else { return }
                 let item = AVPlayerItem(url: url)
                 if loops {
                     looper = AVPlayerLooper(player: player, templateItem: item)
                 } else {
+                    // Stays on the last frame instead of going blank.
+                    player.actionAtItemEnd = .pause
                     player.insert(item, after: nil)
                 }
                 player.isMuted = true

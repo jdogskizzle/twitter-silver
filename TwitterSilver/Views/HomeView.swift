@@ -112,6 +112,8 @@ private struct SettingsView: View {
     @AppStorage(CountryBook.setting) private var showsFlags = true
     @AppStorage(Highlight.setting) private var highlight = Highlight.blue
     @AppStorage(NextVideos.setting) private var nextVideos = NextVideos.timeline
+    @AppStorage(VideoLoops.inFeed) private var loopsInFeed = false
+    @AppStorage(VideoLoops.inFullScreen) private var loopsInFullScreen = false
     @ObservedObject private var filter = RegionFilter.shared
 
     var body: some View {
@@ -141,6 +143,10 @@ private struct SettingsView: View {
                             Text(filter.blocked.isEmpty ? "None" : "\(filter.blocked.count)").foregroundStyle(.secondary)
                         }
                     }
+                }
+                Section("Videos") {
+                    Toggle("Loop in the timeline", isOn: $loopsInFeed)
+                    Toggle("Loop in full screen", isOn: $loopsInFullScreen)
                 }
                 Section {
                     Picker("Next video", selection: $nextVideos) {

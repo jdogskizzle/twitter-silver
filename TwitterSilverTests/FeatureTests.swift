@@ -141,6 +141,27 @@ extension AppTests {
         playback.stop()
     }
 
+    @Test func videosEndUnlessTheyLoop() {
+        let url = URL(string: "https://example.invalid/a.mp4")!
+        let playback = Playback()
+        playback.play(url)
+        playback.reachedEnd()
+        #expect(playback.hasEnded && !playback.isPlaying && playback.place == 0)
+        playback.play(url)
+        #expect(!playback.hasEnded && playback.isPlaying)
+        playback.play(url, loops: true)
+        playback.reachedEnd()
+        #expect(!playback.hasEnded && playback.isPlaying)
+        playback.stop()
+    }
+
+    @Test func gifsAlwaysLoop() throws {
+        var media = try clip().media
+        #expect(!VideoLoops.applies(to: media, "no-such-setting"))
+        media.kind = .gif(URL(string: "https://example.invalid/a.mp4")!)
+        #expect(VideoLoops.applies(to: media, "no-such-setting"))
+    }
+
     @Test func openedTweetsAreKnownAlready() throws {
         let seen = SeenTweets()
         let home = try ResponseParser.timeline(Fixtures.home).items
