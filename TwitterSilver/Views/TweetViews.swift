@@ -36,9 +36,9 @@ struct TweetRow: View {
         .padding(.top, 10)
         .padding(.bottom, continues ? 0 : 10)
         .contentShape(.rect)
-        .onTapGesture { openURL(tweet.url) }
+        .onTapGesture { openURL(tweet: tweet) }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Open Tweet") { openURL(tweet.url) }
+        .accessibilityAction(named: "Open Tweet") { openURL(tweet: tweet) }
     }
 }
 
@@ -372,7 +372,7 @@ private struct QuoteView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .outlined()
             .contentShape(.rect)
-            .onTapGesture { openURL(tweet.url) }
+            .onTapGesture { openURL(tweet: tweet) }
         case .unavailable(let message):
             UnavailableTweet(message: message)
         }

@@ -1,6 +1,14 @@
 import SilverCore
 import SwiftUI
 
+extension OpenURLAction {
+    /// Opens a tweet that's on screen, so that its thread has it to start with.
+    @MainActor func callAsFunction(tweet: Tweet) {
+        SeenTweets.shared.remember(tweet)
+        callAsFunction(tweet.url)
+    }
+}
+
 struct ThreadView: View {
     private let id: String
     @StateObject private var session: FeedSession

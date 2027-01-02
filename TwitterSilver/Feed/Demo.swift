@@ -12,6 +12,9 @@ enum Demo {
         UserDefaults.standard.string(forKey: "open").flatMap(URL.init(string:)).flatMap(Destination.init)
     }
 
+    /// With `-slow`, replies never arrive, which shows what a tweet looks like until they do.
+    static let isSlow = ProcessInfo.processInfo.arguments.contains("-slow")
+
     /// True the first time only, so that going back from that screen works.
     @MainActor static func takeStart() -> Bool {
         defer { didStart = true }
@@ -21,7 +24,7 @@ enum Demo {
 
     static func timeline(for source: FeedSource) -> TimelinePage {
         let text = switch source {
-        case .home, .search, .bookmarks, .list, .community: Fixtures.home
+        case .home, .search, .bookmarks, .list, .community, .videos: Fixtures.home
         case .explore: Fixtures.explore
         case .activity: Fixtures.activity
         case .lists: Fixtures.lists

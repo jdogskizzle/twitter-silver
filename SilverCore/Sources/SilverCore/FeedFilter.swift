@@ -42,12 +42,16 @@ public struct Clip: Identifiable, Hashable, Sendable {
 
     /// The clip itself, then every video after it in the feed.
     public static func queue(from first: Clip, in items: [FeedItem]) -> [Clip] {
-        let all = items.flatMap(\.entries).compactMap(\.tweet).flatMap { [$0, $0.quoted].compactMap { $0 } }.flatMap(clips)
+        let all = all(in: items)
         var seen: Set<String> = [first.id]
         guard let start = all.firstIndex(where: { $0.id == first.id }) else {
             return [first] + clips(first.tweet).drop { $0.id != first.id }.filter { seen.insert($0.id).inserted }
         }
         return [first] + all[start...].filter { seen.insert($0.id).inserted }
+    }
+
+    public static func all(in items: [FeedItem]) -> [Clip] {
+        items.flatMap(\.entries).compactMap(\.tweet).flatMap { [$0, $0.quoted].compactMap { $0 } }.flatMap(clips)
     }
 
     private static func clips(_ tweet: Tweet) -> [Clip] {

@@ -13,12 +13,17 @@ struct HomeView: View {
     @State private var opened: Set<FeedSource.HomeTab> = [.forYou]
     @State private var tops: [FeedSource.HomeTab: Int] = [:]
     @ObservedObject private var presenter = Presenter.shared
+    @StateObject private var bar = HidingBar()
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
 
     var body: some View {
         ZStack {
             ForEach(FeedSource.HomeTab.allCases, id: \.self) { each in
                 if opened.contains(each) {
-                    FeedView(session: each == .forYou ? forYou : following, topSignal: tops[each] ?? 0) { EmptyView() }
+                    FeedView(
+                        session: each == .forYou ? forYou : following, topSignal: tops[each] ?? 0,
+                        onScroll: { if tab == each { bar.scrolled(to: $0) } }
+                    ) { EmptyView() }
                         .environment(\.isOnScreen, tab == each)
                         .opacity(tab == each ? 1 : 0)
                         .allowsHitTesting(tab == each)
@@ -33,10 +38,19 @@ struct HomeView: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
-            .padding(.vertical, 8)
-            .background(.bar)
+            .frame(height: barHeight)
+            .offset(y: hidesBar ? -barHeight : 0)
+            .opacity(hidesBar ? 0 : 1)
+            .allowsHitTesting(!hidesBar)
+            .accessibilityHidden(hidesBar)
+            // The space stays, so that the tweets don't jump. Behind the title there's always a background.
+            .background { Rectangle().fill(.bar).padding(.bottom, hidesBar ? barHeight : 0).ignoresSafeArea(edges: .top) }
+            .animation(.easeOut(duration: 0.2), value: hidesBar)
         }
-        .onChange(of: tab) { opened.insert($0) }
+        .onChange(of: tab) {
+            opened.insert($0)
+            bar.show()
+        }
         .onChange(of: presenter.homeTaps) { _ in toTop() }
         .navigationTitle("Home")
         .navigationBarTitleDisplayMode(.inline)
@@ -51,6 +65,9 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showsSettings) { SettingsView() }
     }
+
+    private let barHeight: CGFloat = 48
+    private var hidesBar: Bool { bar.isHidden && !usesVoiceOver }
 
     private var menu: some View {
         Menu {
@@ -94,6 +111,7 @@ private struct SettingsView: View {
     @State private var confirmsLogOut = false
     @AppStorage(CountryBook.setting) private var showsFlags = true
     @AppStorage(Highlight.setting) private var highlight = Highlight.blue
+    @AppStorage(NextVideos.setting) private var nextVideos = NextVideos.timeline
     @ObservedObject private var filter = RegionFilter.shared
 
     var body: some View {
@@ -123,6 +141,14 @@ private struct SettingsView: View {
                             Text(filter.blocked.isEmpty ? "None" : "\(filter.blocked.count)").foregroundStyle(.secondary)
                         }
                     }
+                }
+                Section {
+                    Picker("Next video", selection: $nextVideos) {
+                        Text("From the timeline").tag(NextVideos.timeline)
+                        Text("Picked by Twitter").tag(NextVideos.twitter)
+                    }
+                } footer: {
+                    Text("What swiping up in a full screen video goes to: the next one in the timeline you came from, or what Twitter’s own video viewer plays next.")
                 }
                 Section {
                     Toggle("Show country flags", isOn: $showsFlags)

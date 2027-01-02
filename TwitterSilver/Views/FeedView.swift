@@ -9,6 +9,8 @@ struct FeedView<Header: View>: View {
     var known: FeedItem?
     /// Scrolls to the top when this changes.
     var topSignal = 0
+    /// Told how far this is scrolled from its top.
+    var onScroll: (CGFloat) -> Void = { _ in }
     @ViewBuilder var header: Header
     @State private var showsBrowser = false
     @ObservedObject private var filter = RegionFilter.shared
@@ -58,7 +60,9 @@ struct FeedView<Header: View>: View {
             }
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
+            .onScrollOfContent(onScroll)
         }
+        .onScroll(onScroll)
         .refreshable { await session.load() }
         .task { await session.start() }
         .sheet(isPresented: $showsBrowser, onDismiss: { Task { await session.load() } }) {

@@ -278,6 +278,18 @@ private func tweet(_ items: [FeedItem], _ index: Int) throws -> Tweet { try #req
         #expect(items[0].without(Set(focus.voices), keeping: focus.id)?.entries.first?.tweet == focus)
     }
 
+    @Test func twittersOwnVideoQueue() {
+        let source = FeedSource.videos(id: "42", handle: "wren")
+        #expect(source.url.absoluteString == "https://x.com/wren/status/42/mediaviewer?currentTweet=42&currentTweetUser=wren")
+        func answer(_ id: String) -> CapturedResponse {
+            CapturedResponse(
+                operation: "ImmersiveMedia", url: "https://x.com/i/api/graphql/a/ImmersiveMedia?variables=%7B%22pinned_tweet_id%22%3A%22\(id)%22%7D",
+                status: 200, body: "")
+        }
+        #expect(source.accepts(answer("42")) && !source.accepts(answer("7")))
+        #expect(!source.accepts(CapturedResponse(operation: CapturedResponse.embedded, url: source.url.absoluteString, status: 200, body: "")))
+    }
+
     @Test func videosFollowOneAnother() throws {
         let items = try ResponseParser.timeline(Fixtures.home).items
         var tweet = try #require(items.flatMap(\.entries).compactMap(\.tweet).first { $0.media.contains { $0.kind != .photo } })

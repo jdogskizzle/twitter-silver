@@ -69,6 +69,11 @@ final class HiddenPage: NSObject {
             window.scrollTo(0, Math.max(0, end - 2 * innerHeight));
             await new Promise((done) => setTimeout(done, 150));
             window.scrollTo(0, end);
+            // The video viewer scrolls a part of the page instead.
+            for (const pager of document.querySelectorAll("[data-immersive-viewer] *, .snap-y")) {
+              if (pager.clientHeight > innerHeight / 2 && pager.scrollHeight > pager.clientHeight + 50
+                  && /auto|scroll/.test(getComputedStyle(pager).overflowY)) pager.scrollTop = pager.scrollHeight;
+            }
             """,
             contentWorld: .defaultClient)
     }

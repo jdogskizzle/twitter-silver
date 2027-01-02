@@ -54,7 +54,15 @@ shot() {
 shot welcome
 shot home -demo
 shot tweet -demo -open https://twitter.com/wren_example/status/2005000000000000001
+# The replies never come here, so this is what opening a tweet shows first.
+shot opening -demo -slow -open https://twitter.com/wren_example/status/2005000000000000008
 shot profile -demo -open https://twitter.com/wren_example
 shot search -demo -tab search
 shot notifications -demo -tab activity
 shot purple -demo -highlight purple
+
+# Small copies in the log, as the full ones are only kept with the build.
+for name in opening home; do
+  sips -Z 900 -s format jpeg -s formatOptions 45 "shots/$name.png" --out "build/$name.jpg" >/dev/null
+  echo "shot:$name:$(base64 -i "build/$name.jpg" | tr -d '\n')"
+done

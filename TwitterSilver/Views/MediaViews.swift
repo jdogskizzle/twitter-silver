@@ -92,40 +92,42 @@ struct MediaGrid: View {
         media.count == 3 ? (column == 0 ? [0] : [1, 2]) : media.indices.filter { $0 % 2 == column }
     }
 
-    private func tile(_ index: Int) -> some View {
+    @ViewBuilder private func tile(_ index: Int) -> some View {
         let item = media[index]
-        return Button { opened = Opened(id: index) } label: {
+        if item.kind == .photo {
+            photo(item, index)
+        } else {
+            InlineVideo(media: item) { opened = Opened(id: index) }
+        }
+    }
+
+    private func photo(_ item: Media, _ index: Int) -> some View {
+        Button { opened = Opened(id: index) } label: {
             Color.clear
                 .overlay { RemoteImage(url: item.previewURL) }
-                .overlay { if item.kind != .photo { InlineVideo(media: item).allowsHitTesting(false) } }
                 .clipped()
                 .overlay(alignment: .bottomLeading) {
-                    if let label = label(item) {
-                        Text(label)
-                            .font(.caption.bold())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.65), in: .rect(cornerRadius: 4))
-                            .padding(8)
-                    }
+                    if item.altText != nil { MediaLabel(text: "ALT") }
                 }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item.altText ?? (item.kind == .photo ? "Image" : "Video"))
-        .overlay(alignment: .bottomTrailing) {
-            if case .video(let url) = item.kind { MuteButton(url: url) }
-        }
+        .accessibilityLabel(item.altText ?? "Image")
     }
+}
 
-    private func label(_ item: Media) -> String? {
-        switch item.kind {
-        case .photo: item.altText == nil ? nil : "ALT"
-        case .gif: "GIF"
-        // The video itself shows how much is left.
-        case .video: nil
-        }
+/// A few letters in the corner of a picture or video.
+struct MediaLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption.bold().monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(.black.opacity(0.65), in: .rect(cornerRadius: 4))
+            .padding(8)
     }
 }
 

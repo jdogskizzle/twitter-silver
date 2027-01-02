@@ -29,7 +29,12 @@ private struct Stack<Content: View>: View {
             return .handled
         })
         #if DEBUG
-        .onAppear { if Demo.isOn, Demo.takeStart(), let start = Demo.start { path = [start] } }
+        .task {
+            guard Demo.isOn, Demo.takeStart(), let start = Demo.start else { return }
+            // As if tapped, once the feed has shown.
+            if Demo.isSlow { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+            path = [start]
+        }
         #endif
     }
 }
@@ -58,7 +63,11 @@ private struct LegacyScreen<Content: View>: View {
                 return .handled
             })
             #if DEBUG
-            .onAppear { if Demo.isOn, Demo.takeStart(), let start = Demo.start { next = start } }
+            .task {
+                guard Demo.isOn, Demo.takeStart(), let start = Demo.start else { return }
+                if Demo.isSlow { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+                next = start
+            }
             #endif
     }
 }

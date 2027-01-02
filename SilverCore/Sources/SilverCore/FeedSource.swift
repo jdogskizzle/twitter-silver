@@ -49,6 +49,8 @@ public enum FeedSource: Hashable, Sendable {
     case following(handle: String)
     case retweeters(id: String)
     case likers(id: String)
+    /// What Twitter plays after a video: the site's own full screen viewer.
+    case videos(id: String, handle: String)
 
     public var url: URL {
         var parts = URLComponents()
@@ -87,6 +89,9 @@ public enum FeedSource: Hashable, Sendable {
         case .following(let handle): parts.path = "/\(handle)/following"
         case .retweeters(let id): parts.path = "/i/status/\(id)/retweets"
         case .likers(let id): parts.path = "/i/status/\(id)/likes"
+        case .videos(let id, let handle):
+            parts.path = "/\(handle)/status/\(id)/mediaviewer"
+            parts.queryItems = [.init(name: "currentTweet", value: id), .init(name: "currentTweetUser", value: handle)]
         }
         return parts.url!
     }
@@ -118,6 +123,7 @@ public enum FeedSource: Hashable, Sendable {
         case .following: return operation == "Following"
         case .retweeters(let id): return operation == "Retweeters" && response.variable("tweetId") == id
         case .likers(let id): return operation == "Favoriters" && response.variable("tweetId") == id
+        case .videos(let id, _): return operation == "ImmersiveMedia" && response.variable("pinned_tweet_id") == id
         }
     }
 
@@ -126,6 +132,7 @@ public enum FeedSource: Hashable, Sendable {
         guard let parts = URLComponents(string: response.url) else { return false }
         switch self {
         case .home: return false  // Nothing says which of the two tabs it holds.
+        case .videos: return false  // It may as well hold the replies.
         case .thread(let id): return parts.path.hasSuffix("/status/\(id)")
         case .search(let query, _): return parts.queryItems?.contains { $0.name == "q" && $0.value == query } == true
         default: return parts.path.lowercased() == url.path.lowercased()

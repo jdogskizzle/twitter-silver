@@ -2,6 +2,7 @@ import Foundation
 import SilverCore
 import SilverFixtures
 import Testing
+import UIKit
 @testable import TwitterSilver
 
 extension AppTests {
@@ -48,21 +49,84 @@ extension AppTests {
         #expect(RegionFilter(defaults: defaults).blocked == ["IN"])
     }
 
-    @Test func onlyTheMostCentralVideoPlays() {
+    @Test func oneVideoPlaysAtATime() {
         let stage = VideoStage()
-        let (top, middle) = (UUID(), UUID())
-        stage.report(top, at: CGRect(x: 0, y: 100, width: 300, height: 200), in: 800)
-        #expect(stage.current == top)
-        stage.report(middle, at: CGRect(x: 0, y: 320, width: 300, height: 200), in: 800)
-        #expect(stage.current == middle)
-        stage.audible = URL(string: "https://example.com/a")
-        stage.report(middle, at: CGRect(x: 0, y: 700, width: 300, height: 200), in: 800)
-        #expect(stage.current == top && stage.audible == nil)
-        stage.isSuspended = true
+        let (first, second) = (UUID(), UUID())
         #expect(stage.current == nil)
-        stage.isSuspended = false
-        stage.leave(top)
+        stage.start(first)
+        stage.start(second)
+        stage.leave(first)
+        #expect(stage.current == second)
+        stage.leave(second)
         #expect(stage.current == nil)
+    }
+
+    @Test func barHidesGoingDownAndReturnsGoingUp() {
+        let bar = HidingBar()
+        for offset in stride(from: 0, through: 20, by: 5) { bar.scrolled(to: CGFloat(offset)) }
+        #expect(!bar.isHidden)
+        for offset in stride(from: 25, through: 400, by: 5) { bar.scrolled(to: CGFloat(offset)) }
+        #expect(bar.isHidden)
+        // A little back and forth isn't scrolling up.
+        for offset in [390, 400, 385, 410] { bar.scrolled(to: CGFloat(offset)) }
+        #expect(bar.isHidden)
+        for offset in [400, 390, 380] { bar.scrolled(to: CGFloat(offset)) }
+        #expect(!bar.isHidden)
+        bar.scrolled(to: 500)
+        #expect(bar.isHidden)
+        bar.scrolled(to: 0)
+        #expect(!bar.isHidden)
+        bar.scrolled(to: 300)
+        bar.show()
+        bar.scrolled(to: 2000)
+        #expect(!bar.isHidden)
+    }
+
+    /// A video that isn't in the stand-in feeds, as if opened from elsewhere.
+    private func clip() throws -> Clip {
+        let tweets = try ResponseParser.timeline(Fixtures.home).items.flatMap(\.entries).compactMap(\.tweet)
+        var tweet = try #require(tweets.first { $0.media.contains { $0.kind != .photo } })
+        let media = try #require(tweet.media.first)
+        tweet.id = "9"
+        return Clip(tweet: tweet, media: media)
+    }
+
+    private func answer(_ status: Int, _ body: String) -> String {
+        let text = String(decoding: try! JSONEncoder().encode(body), as: UTF8.self)
+        return """
+        <script>webkit.messageHandlers.silver.postMessage({
+          kind: "response", operation: "ImmersiveMedia", status: \(status), body: \(text),
+          url: "https://x.com/i/api/graphql/a/ImmersiveMedia?variables=" + encodeURIComponent('{"pinned_tweet_id":"9"}'),
+        });</script>
+        """
+    }
+
+    @Test func nextVideosCanBeTwittersOwn() async throws {
+        defer { HiddenPage.stub = nil }
+        HiddenPagePool.shared.removeAll()
+        HiddenPage.stub = { _ in answer(200, Fixtures.home) }
+        let source = FeedSource.videos(id: "9", handle: "wren_example")
+        let first = try clip()
+        let reel = Reel(first: first, timeline: nil, next: .twitter, picks: FeedSession(source, patience: 40))
+        #expect(reel.clips == [first])
+        await reel.more()
+        #expect(reel.clips.count == 2 && reel.clips.first == first && !reel.fellBack)
+    }
+
+    @Test func nextVideosFallBackToTheTimeline() async throws {
+        defer { HiddenPage.stub = nil }
+        HiddenPagePool.shared.removeAll()
+        HiddenPage.stub = { _ in answer(429, "") }
+        let source = FeedSource.videos(id: "9", handle: "wren_example")
+        let reel = Reel(first: try clip(), timeline: nil, next: .twitter, picks: FeedSession(source, patience: 40))
+        await reel.more()
+        #expect(reel.clips.count == 1 && reel.fellBack)
+    }
+
+    @Test func swipingAwayNeedsAPullOrAFlick() {
+        typealias Pager = ReelPager.Coordinator
+        #expect(Pager.leaves(distance: 200, pace: 0) && Pager.leaves(distance: 40, pace: 900))
+        #expect(!Pager.leaves(distance: 40, pace: 100) && !Pager.leaves(distance: 200, pace: -500))
     }
 
     @Test func videosStartMuted() {
@@ -88,8 +152,21 @@ extension AppTests {
         // The thread's own row takes its place only if they're the same one.
         #expect(thread.contains { $0.id == row.id })
         #expect(seen.row("1") == nil)
+        // The app keeps them while it's away or short of memory.
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: UIApplication.shared)
+        #expect(seen.row(id) != nil)
         seen.forget()
         #expect(seen.row(id) == nil)
+    }
+
+    @Test func onlyTheOldestTweetsAreDropped() throws {
+        let seen = SeenTweets(limit: 4)
+        var tweet = try #require(ResponseParser.timeline(Fixtures.home).items.first?.entries.first?.tweet)
+        for id in 1...5 {
+            tweet.id = String(id)
+            seen.remember([FeedItem(entries: [.tweet(tweet)])])
+        }
+        #expect((1...5).map { seen.row(String($0)) != nil } == [false, false, true, true, true])
     }
 }
 }

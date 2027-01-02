@@ -148,13 +148,14 @@ struct ActivityRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .contentShape(.rect)
-        .onTapGesture { if let url { openURL(url) } }
+        .onTapGesture {
+            if let tweet = activity.tweet { openURL(tweet: tweet) } else if let url { openURL(url) }
+        }
         .accessibilityElement(children: .contain)
     }
 
     private var url: URL? {
         // The site's own link may lead to a list of everyone involved, which only it can show.
-        if let tweet = activity.tweet { return tweet.url }
         if let url = activity.url, Destination(url) != nil { return url }
         return activity.users.first?.url
     }

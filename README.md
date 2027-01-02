@@ -11,6 +11,8 @@ app shows the data that page fetches for itself, without ads.
   presses the site's own button in the hidden page, once for each tap. If it can't, it offers the site's page.
 - **On Twitter's own pages, inside the app:** messages, polls, scheduling, deleting, muting, blocking, reporting
   and editing your profile.
+- **Videos** play in the feed when tapped, and full screen with a swipe up for the next: from the timeline, or
+  the ones Twitter's own viewer picks.
 - **Accounts:** several at once on iOS 17 or later, each in a browser store of its own.
 - **Blocked regions** keep accounts based in chosen countries off the timelines, as far as Twitter's limit on
   looking them up allows.

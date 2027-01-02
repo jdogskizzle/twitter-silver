@@ -249,7 +249,12 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
 
     #if DEBUG
     private func showDemo() {
+        if Demo.isSlow, case .thread = source {
+            phase = .loading
+            return
+        }
         feed.replace(with: Demo.timeline(for: source))
+        SeenTweets.shared.remember(feed.items)
         if case .profile = source { profile = Demo.profile }
         phase = .loaded
     }

@@ -46,7 +46,7 @@ extension FeedSource {
     /// Timelines other people fill. An account's own page, and what the person saved, are shown whole.
     var isFiltered: Bool {
         switch self {
-        case .home, .thread, .search, .explore, .list, .community: true
+        case .home, .thread, .search, .explore, .list, .community, .videos: true
         case .profile, .activity, .bookmarks, .lists, .followers, .following, .retweeters, .likers: false
         }
     }

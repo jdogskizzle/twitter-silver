@@ -91,6 +91,11 @@ extension View {
         }
     }
 
+    /// Lets a cover be pulled away from the screen under it. Older systems show black there.
+    @ViewBuilder func showsWhatIsBehind() -> some View {
+        if #available(iOS 16.4, *) { presentationBackground(.clear) } else { self }
+    }
+
     /// Apple's own translation sheet.
     @ViewBuilder func translates(_ text: String, isPresented: Binding<Bool>) -> some View {
         if #available(iOS 17.4, *) {

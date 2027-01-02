@@ -12,6 +12,7 @@
     "ExplorePage", "GenericTimelineById", "NotificationsTimeline", "Bookmarks",
     "ListsManagementPageTimeline", "CombinedLists", "ListOwnerships", "ListLatestTweetsTimeline",
     "CommunityTweetsTimeline", "Followers", "Following", "Retweeters", "Favoriters",
+    "ImmersiveMedia",
     "FavoriteTweet", "UnfavoriteTweet", "CreateRetweet", "DeleteRetweet",
     "CreateBookmark", "DeleteBookmark", "CreateTweet", "CreateNoteTweet",
   ]);
