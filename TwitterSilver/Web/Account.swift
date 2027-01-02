@@ -86,6 +86,7 @@ final class Account: NSObject, ObservableObject {
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         slots.removeAll { $0.id == slot.id }
         stores[slot.id] = nil
+        ReadTweets.shared.forget(slot.id)
         if slots.isEmpty {
             slots = [Slot(id: UUID(), usesDefaultStore: true, handle: nil)]
             CountryBook.shared.forget()

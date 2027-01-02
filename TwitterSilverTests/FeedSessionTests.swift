@@ -48,6 +48,25 @@ extension AppTests {
         #expect(!session.isLoadingMore)
     }
 
+    @Test func refreshLeavesOutReadTweets() async throws {
+        defer {
+            HiddenPage.stub = nil
+            ReadTweets.shared.forget(Account.shared.currentID)
+        }
+        HiddenPage.stub = { _ in page(200, Fixtures.home) }
+        let session = session()
+        await session.start()
+        try #require(session.phase == .loaded && session.feed.items.count == 7)
+        let read = try #require(session.feed.items.first?.entries.first?.tweet)
+        ReadTweets.shared.mark([read])
+        // Nothing goes from under the reader's eyes until they refresh.
+        #expect(session.feed.items.count == 7)
+        await session.load()
+        #expect(session.feed.items.count == 6 && session.feed.hidRead)
+        await session.load(showingRead: true)
+        #expect(session.feed.items.count == 7)
+    }
+
     @Test func refusedRefreshEndsAtOnceAndKeepsTweets() async throws {
         defer { HiddenPage.stub = nil }
         HiddenPage.stub = { _ in page(200, Fixtures.home) }

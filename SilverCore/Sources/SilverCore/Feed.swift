@@ -7,11 +7,18 @@ public struct Feed: Sendable {
 
     public init() {}
 
-    /// Adds a page and returns how many rows were new.
+    /// Whether rows were left out because their tweets had been read.
+    public private(set) var hidRead = false
+
+    /// Adds a page and returns how many rows were new. Leaves out rows with nothing but `read` tweets.
     @discardableResult
-    public mutating func append(_ page: TimelinePage) -> Int {
+    public mutating func append(_ page: TimelinePage, hiding read: Set<String> = []) -> Int {
         let before = items.count
         for item in page.items {
+            if !read.isEmpty, item.entries.allSatisfy({ $0.tweet.map { read.contains($0.id) } ?? false }) {
+                hidRead = true
+                continue
+            }
             // A conversation is shown again only if it brings a tweet we haven't shown.
             let isNew = item.entries.contains { !seen.contains($0.id) }
             guard isNew, !items.contains(where: { $0.id == item.id }) else { continue }
@@ -28,8 +35,8 @@ public struct Feed: Sendable {
     /// For when the site has nothing more, whatever its last page said.
     public mutating func end() { hasMore = false }
 
-    public mutating func replace(with page: TimelinePage) {
+    public mutating func replace(with page: TimelinePage, hiding read: Set<String> = []) {
         self = Feed()
-        append(page)
+        append(page, hiding: read)
     }
 }

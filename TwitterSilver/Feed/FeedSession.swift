@@ -26,6 +26,8 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     /// Increases with each load, so that answers to an earlier one are ignored.
     @Published private(set) var generation = 0
     private var answers = 0
+    /// For going over tweets again that were read before.
+    private var showsRead = false
     private var setbacks = 0
     /// When the site asked for something of this feed that hasn't been answered.
     private var askedAt: Date?
@@ -50,7 +52,8 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     }
 
     /// Returns once the feed has loaded or failed. Tweets already on screen stay there until then.
-    func load() async {
+    func load(showingRead: Bool = false) async {
+        showsRead = showingRead
         #if DEBUG
         if Demo.isOn { return showDemo() }
         #endif
@@ -234,7 +237,8 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
                 profile = user
             case .success(.timeline(let timeline)):
                 SeenTweets.shared.remember(timeline.items)
-                if replaceNext { feed.replace(with: timeline) } else { feed.append(timeline) }
+                let read = showsRead ? [] : ReadTweets.shared.hidden(in: source)
+                if replaceNext { feed.replace(with: timeline, hiding: read) } else { feed.append(timeline, hiding: read) }
                 if case .thread(let id) = source, let last = feed.items.last?.entries.last?.tweet, last.id == id, last.replies == 0 {
                     feed.end()
                 }

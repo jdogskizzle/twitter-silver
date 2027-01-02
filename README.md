@@ -14,6 +14,7 @@ app shows the data that page fetches for itself, without ads.
 - **Videos** play in the feed when tapped, and full screen with a swipe up for the next: from the timeline, or
   the ones Twitter's own viewer picks.
 - **Accounts:** several at once on iOS 17 or later, each in a browser store of its own.
+- **Tweets you've seen** are left out when "For you" is refreshed, unless Settings says otherwise.
 - **Blocked regions** keep accounts based in chosen countries off the timelines, as far as Twitter's limit on
   looking them up allows.
 - **Country flags** next to names, from Twitter's "About this account". This is the one thing the app asks for

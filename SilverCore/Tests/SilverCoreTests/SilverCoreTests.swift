@@ -93,6 +93,21 @@ private func tweet(_ items: [FeedItem], _ index: Int) throws -> Tweet { try #req
 }
 
 @Suite struct FeedTests {
+    @Test func leavesOutReadTweets() throws {
+        let page = try ResponseParser.timeline(Fixtures.home)
+        let first = try #require(page.items.first?.entries.first?.tweet?.id)
+        var feed = Feed()
+        feed.replace(with: page, hiding: [first])
+        // The conversation it's also part of has a reply that wasn't read, so that stays whole.
+        #expect(feed.items.first?.entries.first?.tweet?.id != first && feed.hidRead)
+        #expect(feed.items.contains { $0.entries.count == 2 && $0.entries[0].tweet?.id == first })
+        // A page of nothing but read tweets isn't the end.
+        feed.replace(with: page, hiding: Set(page.items.flatMap(\.entries).compactMap { $0.tweet?.id }))
+        #expect(feed.items.isEmpty && feed.hasMore && feed.hidRead)
+        feed.replace(with: page)
+        #expect(!feed.hidRead && feed.items.count == 7)
+    }
+
     @Test func deduplicatesAndEnds() throws {
         var feed = Feed()
         let page = try ResponseParser.timeline(Fixtures.home)

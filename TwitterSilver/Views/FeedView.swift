@@ -89,7 +89,16 @@ struct FeedView<Header: View>: View {
             .padding(10)
             Divider()
         }
-        if items.isEmpty {
+        if items.isEmpty, session.feed.hidRead {
+            // Still looking further down for something new, until there's no more.
+            if session.moreFailed || !session.feed.hasMore {
+                Notice(title: "You’re all caught up", message: "Twitter has no new Tweets for you right now.") {
+                    Bird(size: 56)
+                } actions: {
+                    Button("Show Tweets you’ve seen") { Task { await session.load(showingRead: true) } }
+                }
+            }
+        } else if items.isEmpty {
             if session.profile?.isProtected == true {
                 Notice(title: "These Tweets are protected") { Image(systemName: "lock") }
             } else {
@@ -100,6 +109,7 @@ struct FeedView<Header: View>: View {
             FeedItemView(
                 item: item, focus: focus,
                 waits: filter.waits && !filter.blocked.isEmpty && session.source.isFiltered)
+                .marksRead(item)
             Divider()
         }
         if let focus, session.phase == .loaded, !session.feed.hasMore, session.feed.items.last?.entries.last?.tweet?.id == focus {
@@ -111,8 +121,8 @@ struct FeedView<Header: View>: View {
                     Button("Couldn’t load more. Try again") { Task { await session.loadMore() } }
                 } else {
                     ProgressView()
-                        // Restarts after a refresh, and when a page arrives and the end is still in view.
-                        .task(id: [session.generation, session.feed.items.count]) { await session.loadMore() }
+                        // Restarts after a refresh, and when a page has arrived and the end is still in view.
+                        .task(id: [session.generation, session.feed.items.count, session.isLoadingMore ? 1 : 0]) { await session.loadMore() }
                 }
             }
             .padding(.vertical, 24)

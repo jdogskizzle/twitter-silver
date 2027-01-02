@@ -112,6 +112,7 @@ private struct SettingsView: View {
     @AppStorage(CountryBook.setting) private var showsFlags = true
     @AppStorage(Highlight.setting) private var highlight = Highlight.blue
     @AppStorage(NextVideos.setting) private var nextVideos = NextVideos.timeline
+    @AppStorage(ReadTweets.setting) private var hidesRead = true
     @AppStorage(VideoLoops.inFeed) private var loopsInFeed = false
     @AppStorage(VideoLoops.inFullScreen) private var loopsInFullScreen = false
     @ObservedObject private var filter = RegionFilter.shared
@@ -143,6 +144,11 @@ private struct SettingsView: View {
                             Text(filter.blocked.isEmpty ? "None" : "\(filter.blocked.count)").foregroundStyle(.secondary)
                         }
                     }
+                }
+                Section {
+                    Toggle("Hide Tweets you’ve seen", isOn: $hidesRead)
+                } footer: {
+                    Text("Leaves them out when you refresh For you. Following always shows everything.")
                 }
                 Section("Videos") {
                     Toggle("Loop in the timeline", isOn: $loopsInFeed)

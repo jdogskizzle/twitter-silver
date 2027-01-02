@@ -180,6 +180,24 @@ extension AppTests {
         #expect(seen.row(id) == nil)
     }
 
+    @Test func readTweetsAreRememberedForYouOnly() throws {
+        let defaults = defaults()
+        let tweets = try ResponseParser.timeline(Fixtures.home).items.flatMap(\.entries).compactMap(\.tweet)
+        let read = ReadTweets(defaults: defaults)
+        #expect(read.hidden(in: .home(.forYou)).isEmpty)
+        read.mark(Array(tweets.prefix(2)))
+        read.save()
+        // What a new launch of the app would see.
+        let later = ReadTweets(defaults: defaults)
+        #expect(later.hidden(in: .home(.forYou)) == Set(tweets.prefix(2).map(\.id)))
+        #expect(later.hidden(in: .home(.following)).isEmpty && later.hidden(in: .bookmarks).isEmpty)
+        defaults.set(false, forKey: ReadTweets.setting)
+        #expect(later.hidden(in: .home(.forYou)).isEmpty)
+        defaults.set(true, forKey: ReadTweets.setting)
+        later.forget(Account.shared.currentID)
+        #expect(later.hidden(in: .home(.forYou)).isEmpty)
+    }
+
     @Test func onlyTheOldestTweetsAreDropped() throws {
         let seen = SeenTweets(limit: 4)
         var tweet = try #require(ResponseParser.timeline(Fixtures.home).items.first?.entries.first?.tweet)
