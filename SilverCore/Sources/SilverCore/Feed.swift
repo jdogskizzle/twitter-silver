@@ -2,6 +2,7 @@
 public struct Feed: Sendable {
     public private(set) var items: [FeedItem] = []
     public private(set) var hasMore = false
+    public private(set) var waitsForPress = false
     private var seen: Set<String> = []
 
     public init() {}
@@ -20,8 +21,12 @@ public struct Feed: Sendable {
         let added = items.count - before
         // A page that says "more" but holds no tweets is how the site marks the end.
         hasMore = page.hasMore && !page.items.isEmpty
+        waitsForPress = page.waitsForPress
         return added
     }
+
+    /// For when the site has nothing more, whatever its last page said.
+    public mutating func end() { hasMore = false }
 
     public mutating func replace(with page: TimelinePage) {
         self = Feed()

@@ -27,6 +27,8 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
     @Published private(set) var generation = 0
     private var answers = 0
     private var setbacks = 0
+    /// When the site asked for something of this feed that hasn't been answered.
+    private var askedAt: Date?
     private var lastProblem: String?
     private let patience: TimeInterval
     private let refreshPatience: TimeInterval
@@ -60,6 +62,7 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
         isLoadingMore = false
         refreshProblem = nil
         lastProblem = nil
+        askedAt = nil
         phase = isRefresh ? .loaded : .loading
 
         if await open(in: current, within: isRefresh ? refreshPatience : patience) { return }
@@ -105,6 +108,8 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
         moreFailed = false
         let current = generation
         let before = answers
+        // Whether the site is known to be showing this feed, so that its silence means something.
+        var isSettled = page != nil
 
         if page == nil {
             // The page was taken while this screen was in the background: open it again.
@@ -113,22 +118,55 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
             if case .home(let tab) = source { Task { await page.selectTab(tab.rawValue) } }
             _ = await answered(after: before, in: current, within: patience)
         }
+        // A page that was open all along has no old tweets to get past.
+        let wasOpen = isSettled
+        isSettled = isSettled || answers != before
 
         // A reopened page starts from the top, so several pages may hold nothing new.
         let count = feed.items.count
+        var repeats = 0
         for _ in 0..<12 {
             guard current == generation, feed.items.count == count, feed.hasMore, let page else { break }
             HiddenPagePool.shared.touch(page)
             let seen = answers
             await page.scrollToEnd()
-            if await !answered(after: seen, in: current, within: 5) {
-                await page.scrollToEnd()
-                guard await answered(after: seen, in: current, within: 8) else { break }
+            var outcome = await nextPage(after: seen, in: current, within: source.isThread ? 3 : 5)
+            if outcome == .notAsked, current == generation {
+                if feed.waitsForPress { await page.pressForMore() } else { await page.scrollToEnd() }
+                outcome = await nextPage(after: seen, in: current, within: source.isThread ? 3 : 8)
             }
+            guard current == generation else { return }
+            if source.isThread, isSettled {
+                // Threads say there may be more even at their end. If the site itself sees no need to ask, that's all.
+                if outcome == .answered, wasOpen, feed.items.count == count { repeats += 1 }
+                if outcome == .notAsked || repeats == 2 { feed.end() }
+            }
+            guard outcome == .answered else { break }
         }
         guard current == generation else { return }
         isLoadingMore = false
         moreFailed = feed.hasMore && feed.items.count == count
+    }
+
+    private enum Outcome { case answered, notAsked, failed }
+
+    /// Waits for the next page, and longer once the site has asked for it.
+    private func nextPage(after count: Int, in current: Int, within limit: TimeInterval) async -> Outcome {
+        let deadline = Date() + limit
+        let before = setbacks
+        while answers == count {
+            guard current == generation, page != nil, setbacks == before else { return .failed }
+            if let askedAt {
+                if Date() > askedAt + 20 {
+                    self.askedAt = nil
+                    return .failed
+                }
+            } else if Date() > deadline {
+                return .notAsked
+            }
+            await Task.detached { try? await Task.sleep(nanoseconds: 50_000_000) }.value
+        }
+        return .answered
     }
 
     private func readyPage() async -> HiddenPage? {
@@ -156,11 +194,16 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
 
     // MARK: HiddenPageOwner
 
+    func page(_ page: HiddenPage, asked request: CapturedResponse) {
+        if page === self.page, source.accepts(request) { askedAt = Date() }
+    }
+
     func page(_ page: HiddenPage, received response: CapturedResponse) {
         if response.isEmbedded { receiveEmbedded(page, response) }
         let isProfile = source.acceptsProfile(response)
         guard page === self.page, isProfile || source.accepts(response),
               source.matches(response, userID: profile?.id) else { return }
+        if !isProfile { askedAt = nil }
         // A later page that was asked for before the refresh. It mustn't replace the feed.
         if replaceNext, !isProfile, FeedSource.isContinuation(response) { return }
         let current = generation
@@ -192,6 +235,9 @@ final class FeedSession: ObservableObject, HiddenPageOwner {
             case .success(.timeline(let timeline)):
                 SeenTweets.shared.remember(timeline.items)
                 if replaceNext { feed.replace(with: timeline) } else { feed.append(timeline) }
+                if case .thread(let id) = source, let last = feed.items.last?.entries.last?.tweet, last.id == id, last.replies == 0 {
+                    feed.end()
+                }
                 replaceNext = false
                 refreshProblem = nil
                 phase = .loaded

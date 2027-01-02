@@ -29,6 +29,7 @@ enum Demo {
         case .activity: Fixtures.activity
         case .lists: Fixtures.lists
         case .followers, .following, .retweeters, .likers: Fixtures.people
+        case .thread(id: "2005000000000000010"): Fixtures.quietThread
         case .thread: Fixtures.thread
         case .profile: Fixtures.userTweets
         }

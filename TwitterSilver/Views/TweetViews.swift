@@ -74,6 +74,18 @@ struct FocusedTweetView: View {
             ])
             Divider()
             TweetActions(tweet: tweet, showsCounts: false)
+            if let limit = tweet.replyLimit, !tweet.isOwn {
+                Divider()
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: limit.excludesViewer ? "lock.fill" : "person.2.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(limit.excludesViewer ? "You can’t reply to this Tweet" : "Who can reply?").bold()
+                        Text(limit.reason).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .combine)
+            }
         }
         .padding(14)
     }
@@ -244,6 +256,7 @@ struct TweetActions: View {
     let tweet: Tweet
     var showsCounts = true
     @ObservedObject private var interactions = Interactions.shared
+    @ObservedObject private var account = Account.shared
     @State private var asksHowToRetweet = false
     @AppStorage(Highlight.setting) private var highlight = Highlight.blue
 
@@ -255,6 +268,9 @@ struct TweetActions: View {
             button("Reply", "bubble.left", count: tweet.replies) {
                 Presenter.shared.show(.compose(Draft(replyingTo: tweet)))
             }
+            .disabled(!canReply)
+            .opacity(canReply ? 1 : 0.35)
+            .accessibilityHint(canReply ? "" : tweet.replyLimit?.reason ?? "")
             button(
                 isRetweeted ? "Undo Retweet" : "Retweet", "arrow.2.squarepath",
                 count: interactions.count(.retweet, tweet), color: isRetweeted ? .green : nil
@@ -285,6 +301,9 @@ struct TweetActions: View {
         .buttonStyle(.plain)
     }
 
+    /// Grey only where Twitter says so, as it may allow some that this app can't tell.
+    private var canReply: Bool { tweet.isOwn || tweet.replyLimit?.excludesViewer != true }
+
     private func button(
         _ name: String, _ symbol: String, count: Int = 0, color: Color? = nil, action: @escaping () -> Void
     ) -> some View {
@@ -304,6 +323,10 @@ struct TweetActions: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: showsCounts ? .leading : .center)
     }
+}
+
+private extension Tweet {
+    @MainActor var isOwn: Bool { author.handle.lowercased() == Account.shared.handle?.lowercased() }
 }
 
 struct TweetMenu: View {

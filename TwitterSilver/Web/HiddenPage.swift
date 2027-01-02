@@ -4,10 +4,16 @@ import WebKit
 @MainActor
 protocol HiddenPageOwner: AnyObject {
     func page(_ page: HiddenPage, received response: CapturedResponse)
+    /// The site has sent a request. Given as the response it will have, without a status or body.
+    func page(_ page: HiddenPage, asked request: CapturedResponse)
     func page(_ page: HiddenPage, failedWith message: String)
     func pageNeedsLogin(_ page: HiddenPage)
     /// The page is gone: another screen needed it, or iOS ended its process.
     func pageWasTaken(_ page: HiddenPage)
+}
+
+extension HiddenPageOwner {
+    func page(_ page: HiddenPage, asked request: CapturedResponse) {}
 }
 
 /// One off-screen browser page. The site runs in it as normal, and what it fetches is passed on.
@@ -78,6 +84,21 @@ final class HiddenPage: NSObject {
             contentWorld: .defaultClient)
     }
 
+    /// Presses "Show more replies" at the end of a thread: the one plain button that's alone in its row.
+    func pressForMore() async {
+        _ = try? await webView.callAsyncJavaScript(
+            """
+            const rows = [...document.querySelectorAll('main [data-testid="cellInnerDiv"]')].slice(-4).reverse();
+            for (const row of rows) {
+              const buttons = row.querySelectorAll('button, [role="button"]');
+              if (buttons.length !== 1 || row.querySelector("article, a, img, [data-testid]")) continue;
+              buttons[0].click();
+              return;
+            }
+            """,
+            contentWorld: .defaultClient)
+    }
+
     /// Picks one of the tabs at the top of the page once they exist.
     func selectTab(_ index: Int) async {
         _ = try? await webView.callAsyncJavaScript(
@@ -135,6 +156,10 @@ final class HiddenPage: NSObject {
             owner?.page(self, received: CapturedResponse(
                 operation: operation, url: url, status: status,
                 requestBody: body["requestBody"] as? String, body: text))
+        case "request":
+            guard let operation = body["operation"] as? String, let url = body["url"] as? String else { return }
+            owner?.page(self, asked: CapturedResponse(
+                operation: operation, url: url, status: 0, requestBody: body["requestBody"] as? String, body: ""))
         case "viewer":
             if let handle = body["handle"] as? String, Destination.isHandle(handle) {
                 Account.shared.note(handle: handle)

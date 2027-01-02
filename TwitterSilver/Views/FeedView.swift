@@ -102,6 +102,9 @@ struct FeedView<Header: View>: View {
                 waits: filter.waits && !filter.blocked.isEmpty && session.source.isFiltered)
             Divider()
         }
+        if let focus, session.phase == .loaded, !session.feed.hasMore, session.feed.items.last?.entries.last?.tweet?.id == focus {
+            Text("No replies yet").foregroundStyle(.secondary).padding(.vertical, 32)
+        }
         if session.feed.hasMore, session.phase == .loaded {
             Group {
                 if session.moreFailed {

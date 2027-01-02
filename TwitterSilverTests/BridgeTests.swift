@@ -7,7 +7,9 @@ import WebKit
 @MainActor
 private final class Recorder: HiddenPageOwner {
     var responses: [CapturedResponse] = []
+    var requests: [CapturedResponse] = []
     func page(_ page: HiddenPage, received response: CapturedResponse) { responses.append(response) }
+    func page(_ page: HiddenPage, asked request: CapturedResponse) { requests.append(request) }
     func page(_ page: HiddenPage, failedWith message: String) { Issue.record("\(message)") }
     func pageNeedsLogin(_ page: HiddenPage) {}
     func pageWasTaken(_ page: HiddenPage) {}
@@ -71,6 +73,7 @@ extension AppTests {
         #expect(response.requestBody == #"{"variables":{"count":20}}"#)
         #expect(try ResponseParser.timeline(response.body).items.count == 7)
         #expect(page.isWarm)
+        #expect(recorder.requests.map(\.operation) == ["HomeTimeline"])
     }
 
     @Test func copiesXHR() async throws {
@@ -85,6 +88,7 @@ extension AppTests {
         let response = try #require(recorder.responses.first)
         #expect(response.status == 429)
         #expect(response.body == "xhr body")
+        #expect(recorder.requests.count == 1 && recorder.requests.allSatisfy { FeedSource.thread(id: "42").accepts($0) })
         #expect(FeedSource.thread(id: "42").accepts(response))
         withExtendedLifetime(page) {}
     }

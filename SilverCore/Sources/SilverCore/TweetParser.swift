@@ -70,8 +70,36 @@ enum TweetParser {
             isRetweeted: legacy["retweeted"].bool,
             isBookmarked: legacy["bookmarked"].bool,
             note: communityNote(node["birdwatch_pivot"]),
-            source: node["source"].string.flatMap(sourceName)
+            source: node["source"].string.flatMap(sourceName),
+            replyLimit: replyLimit(result, node)
         )
+    }
+
+    private static func replyLimit(_ result: JSON, _ node: JSON) -> ReplyLimit? {
+        let legacy = node["legacy"]
+        let limits = [result["limitedActionResults"], node["limitedActionResults"], result["limited_action_results"], node["limited_action_results"]]
+            .first(where: \.exists) ?? JSON(nil)
+        let refusal = limits["limited_actions"].array.first { $0["action"].string?.lowercased() == "reply" }
+        let excludesViewer = refusal != nil || ["limited_replies", "blocked_viewer"].contains(legacy["limited_actions"].string)
+
+        let control = [legacy["conversation_control"], node["conversation_control"]].first(where: \.exists) ?? JSON(nil)
+        let owner = control["conversation_owner_results"]["result"]
+        let name = (owner["core"]["screen_name"].nonEmptyString ?? owner["legacy"]["screen_name"].nonEmptyString)
+            .map { "@" + $0 } ?? "the author"
+        let policy = control["policy"].string ?? node["details"]["conversation_control_details"]["mode"].string
+            ?? node["conversation_control_details"]["mode"].string
+        let reason: String? = switch policy?.lowercased() {
+        case "community", "co": "Only accounts \(name) follows or mentioned can reply."
+        case "byinvitation": "Only accounts \(name) mentioned can reply."
+        case "verified": "Only verified accounts and accounts \(name) mentioned can reply."
+        case "subscribers": "Only subscribers of \(name) and accounts they mentioned can reply."
+        case "mynetwork": "Only accounts in the network of \(name) can reply."
+        default: nil
+        }
+        if let reason { return ReplyLimit(excludesViewer: excludesViewer, reason: reason) }
+        guard excludesViewer else { return nil }
+        let prompt = refusal?["prompt"]["subtext"]["text"].nonEmptyString
+        return ReplyLimit(excludesViewer: true, reason: prompt.map(birdLanguage) ?? "Twitter doesn’t let this account reply here.")
     }
 
     static func user(_ result: JSON) -> User? {

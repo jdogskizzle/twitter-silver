@@ -34,6 +34,15 @@
     });
   };
 
+  // Says that the site has asked for something, as an answer can take a while.
+  const postAsked = (name, url, requestBody) => {
+    if (name === "Badges") return;
+    handler.postMessage({
+      kind: "request", operation: name, url: String(url),
+      requestBody: typeof requestBody === "string" ? requestBody : null,
+    });
+  };
+
   // What the site puts on its own requests, for `__silverAbout`.
   let authorization = null;
   const noteHeader = (url, name, value) => {
@@ -50,6 +59,7 @@
     } catch {}
     const name = operation(url);
     if (name) {
+      postAsked(name, url, init?.body);
       // Attached before the site's own handlers, so the body is still unread.
       result
         .then((response) => response.clone().text().then((body) => post(name, url, response.status, init?.body, body)))
@@ -72,6 +82,7 @@
     const url = urls.get(this);
     const name = url && operation(url);
     if (name) {
+      postAsked(name, url, body);
       this.addEventListener("load", () => {
         const text = this.responseType === "json" ? JSON.stringify(this.response)
           : this.responseType === "" || this.responseType === "text" ? this.responseText : null;

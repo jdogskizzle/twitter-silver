@@ -17,13 +17,13 @@ public enum Fixtures {
 
     private static func tweet(
         _ id: String, _ user: String, _ text: String,
-        entities: String = "{}", legacy: String = "", extra: String = ""
+        entities: String = "{}", legacy: String = "", extra: String = "", replies: Int = 31
     ) -> String {
         """
         {"__typename":"Tweet","rest_id":"\(id)","core":{"user_results":\(user)},
         "views":{"count":"48213","state":"EnabledWithCount"}\(extra),
         "legacy":{"full_text":"\(text)","entities":\(entities),"favorite_count":1284,"retweet_count":96,
-        "reply_count":31,"quote_count":7\(legacy)}}
+        "reply_count":\(replies),"quote_count":7\(legacy)}}
         """
     }
 
@@ -133,6 +133,25 @@ public enum Fixtures {
         "{\"entryId\":\"something-new-1\",\"content\":{\"entryType\":\"NobodyKnows\",\"stuff\":[1,2,3]}}",
         cursor("next"),
     ]) + "}}}"
+
+    /// A thread whose last page claims that there's more, as they all do.
+    public static let openThread = "{\"data\":{\"threaded_conversation_with_injections_v2\":" + instructions([
+        entry("tweet-2005000000000000001", content(plain)),
+        module("conversationthread-7", [content(reply)]),
+        cursor("more"),
+    ]) + "}}"
+
+    /// A tweet that nobody has replied to, and that the viewer can't either.
+    public static let quietThread = "{\"data\":{\"threaded_conversation_with_injections_v2\":" + instructions([
+        entry("tweet-2005000000000000010", content("""
+            {"__typename":"TweetWithVisibilityResults","tweet":\(tweet(
+                "2005000000000000010", heron, "Harbour closed to rowing boats until noon.",
+                legacy: ",\"limited_actions\":\"limited_replies\",\"conversation_control\":{\"policy\":\"ByInvitation\",\"conversation_owner_results\":{\"result\":{\"__typename\":\"User\",\"legacy\":{\"screen_name\":\"harbourheron\"}}}}",
+                replies: 0)),
+            "limitedActionResults":{"limited_actions":[{"action":"Reply","prompt":{"__typename":"CtaLimitedActionPrompt","headline":{"text":"Who can reply?"},"subtext":{"text":"People can reply to this post if mentioned"}}}]}}
+            """)),
+        cursor("more"),
+    ]) + "}}"
 
     public static let thread = "{\"data\":{\"threaded_conversation_with_injections_v2\":" + instructions([
         entry("tweet-2005000000000000001", content(plain)),

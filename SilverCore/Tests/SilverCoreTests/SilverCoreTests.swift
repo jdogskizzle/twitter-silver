@@ -278,6 +278,22 @@ private func tweet(_ items: [FeedItem], _ index: Int) throws -> Tweet { try #req
         #expect(items[0].without(Set(focus.voices), keeping: focus.id)?.entries.first?.tweet == focus)
     }
 
+    @Test func replyLimits() throws {
+        let page = try ResponseParser.timeline(Fixtures.quietThread)
+        let tweet = try #require(page.items.first?.entries.first?.tweet)
+        #expect(tweet.replies == 0 && page.hasMore)
+        #expect(tweet.replyLimit == ReplyLimit(excludesViewer: true, reason: "Only accounts @harbourheron mentioned can reply."))
+        // Limited, but not for the viewer.
+        let open = Fixtures.quietThread
+            .replacingOccurrences(of: "\"action\":\"Reply\"", with: "\"action\":\"Embed\"")
+            .replacingOccurrences(of: "\"limited_actions\":\"limited_replies\",", with: "")
+        #expect(try ResponseParser.timeline(open).items.first?.entries.first?.tweet?.replyLimit?.excludesViewer == false)
+        // Refused for a reason that only Twitter's own words explain.
+        let other = Fixtures.quietThread.replacingOccurrences(of: "ByInvitation", with: "SomethingNew")
+        #expect(try ResponseParser.timeline(other).items.first?.entries.first?.tweet?.replyLimit?.reason == "People can reply to this Tweet if mentioned")
+        #expect(try ResponseParser.timeline(Fixtures.home).items.flatMap(\.entries).allSatisfy { $0.tweet?.replyLimit == nil })
+    }
+
     @Test func twittersOwnVideoQueue() {
         let source = FeedSource.videos(id: "42", handle: "wren")
         #expect(source.url.absoluteString == "https://x.com/wren/status/42/mediaviewer?currentTweet=42&currentTweetUser=wren")

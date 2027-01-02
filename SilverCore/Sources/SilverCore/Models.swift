@@ -78,6 +78,13 @@ public indirect enum Quote: Hashable, Sendable {
     case unavailable(String)
 }
 
+/// Who may reply to a tweet, where that isn't everyone.
+public struct ReplyLimit: Hashable, Sendable {
+    /// Whether Twitter says that the person using the app can't.
+    public var excludesViewer: Bool
+    public var reason: String
+}
+
 public struct Tweet: Identifiable, Hashable, Sendable {
     public var id: String
     public var author: User
@@ -101,6 +108,7 @@ public struct Tweet: Identifiable, Hashable, Sendable {
     public var note: [TextRun] = []
     /// The app it was sent from, such as "Twitter for iPhone".
     public var source: String?
+    public var replyLimit: ReplyLimit?
 
     public var plainText: String { text.map(\.display).joined() }
     public var url: URL { URL(string: "https://twitter.com/\(author.handle)/status/\(id)")! }
@@ -175,6 +183,8 @@ public struct FeedItem: Identifiable, Hashable, Sendable {
 public struct TimelinePage: Sendable {
     public var items: [FeedItem] = []
     public var hasMore = false
+    /// The site waits for a press on "Show more replies" before it loads them.
+    public var waitsForPress = false
     public var adsRemoved = 0
 
     public init() {}

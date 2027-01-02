@@ -56,7 +56,10 @@ public enum ResponseParser {
         if let cursor = content["cursorType"].string ?? content["itemContent"]["cursorType"].string {
             // Lists of people mark their end with a cursor of zero.
             let value = content["value"].string ?? content["itemContent"]["value"].string ?? ""
-            if ["Bottom", "ShowMoreThreads"].contains(cursor), !value.hasPrefix("0|") { page.hasMore = true }
+            if ["Bottom", "ShowMoreThreads"].contains(cursor), !value.hasPrefix("0|") {
+                page.hasMore = true
+                page.waitsForPress = cursor == "ShowMoreThreads"
+            }
             return
         }
         if skipped.contains(where: entryID.hasPrefix) { return }

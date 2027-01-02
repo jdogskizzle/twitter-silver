@@ -96,6 +96,8 @@ public enum FeedSource: Hashable, Sendable {
         return parts.url!
     }
 
+    public var isThread: Bool { if case .thread = self { true } else { false } }
+
     public func accepts(_ response: CapturedResponse) -> Bool {
         if response.isEmbedded { return acceptsEmbedded(response) }
         let operation = response.operation
